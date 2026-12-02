@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import httpx
 import jwt
@@ -165,19 +165,22 @@ class SsoService:
             extra = {"agent_id": agent_id}
         elif kind == "dingtalk":
             extra = {}
+        elif kind == "iam":
+            extra = self._iam_extra(body, extra, secret_repo=secret_repo)
 
         dashboard_origin = self._nullable_string(body, "dashboard_origin", current)
         if kind in {"feishu", "dingtalk", "wecom"}:
             dashboard_origin = parse_strict_origin(dashboard_origin)
 
         issuer = self._string(body, "issuer", current, "")
-        if kind in {"feishu", "dingtalk", "wecom"}:
+        if kind in {"feishu", "dingtalk", "wecom", "iam"}:
             issuer = ""
 
         default_names = {
             "feishu": "Feishu",
             "dingtalk": "DingTalk",
             "wecom": "WeCom",
+            "iam": "IAM",
         }
         provider = self._services.sso_repo.upsert_by_kind(
             kind,
@@ -238,6 +241,9 @@ class SsoService:
             code_challenge=challenge,
             redirect_uri=redirect_uri,
         )
+        if kind == "iam":
+            # IAM carries no state parameter; the callback rebuilds its own row.
+            return {"authorization_url": authorization_url, "state": ""}
         self._services.sso_repo.create_login_state(
             state=state,
             provider_id=provider.id,
@@ -350,6 +356,170 @@ class SsoService:
             actor=user.username, action="auth.oidc_login", target=user.username
         )
         return user
+
+    _IAM_SECRET_KEY = "sso_iam_sm4_key"
+    _IAM_STRING_FIELDS = (
+        "front_origin",
+        "back_origin",
+        "app_origin",
+        "entity_id",
+        "client_type",
+        "plain_charset",
+        "default_role",
+        "username_claim",
+    )
+    _IAM_BOOL_FIELDS = ("auto_provision", "revoke_on_logout")
+
+    def _iam_extra(
+        self,
+        body: Mapping[str, object],
+        base: dict[str, Any],
+        *,
+        secret_repo: SecretRepo | None = None,
+    ) -> dict[str, Any]:
+        """Normalise IAM settings and keep the SM4 key out of the JSON column."""
+        repo = secret_repo or self._services.secret_repo
+        raw = body.get("extra")
+        incoming = dict(raw) if isinstance(raw, Mapping) else {}
+        # ``base`` already merged the raw payload; never persist the key itself.
+        extra = {str(key): value for key, value in base.items() if key != "sm4_key"}
+        for field_name in self._IAM_STRING_FIELDS:
+            if field_name in incoming:
+                value = incoming.get(field_name)
+                text = str(value).strip() if value is not None else ""
+                if field_name.endswith("_origin") and text:
+                    text = text.rstrip("/")
+                    parsed = urlparse(text)
+                    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                        raise ValueError(f"{field_name} must be an absolute http(s) origin")
+                extra[field_name] = text
+        for field_name in self._IAM_BOOL_FIELDS:
+            if field_name in incoming:
+                extra[field_name] = bool(incoming.get(field_name))
+        sm4_key = incoming.get("sm4_key")
+        if isinstance(sm4_key, str) and sm4_key:
+            if len(sm4_key.encode("utf-8")) != 16:
+                raise ValueError("sm4_key must be 16 bytes")
+            repo.put(self._IAM_SECRET_KEY, encrypt_secret(repo, sm4_key))
+        extra["has_sm4_key"] = repo.get(self._IAM_SECRET_KEY) is not None
+        return extra
+
+    def iam_plain_charset(self) -> str:
+        """Return the configured plaintext charset for the logout payload."""
+        provider = self._services.sso_repo.get_by_kind("iam")
+        raw = provider.extra.get("plain_charset") if provider is not None else None
+        value = str(raw).strip().lower() if isinstance(raw, str) else ""
+        return value if value in {"utf-8", "gbk"} else "utf-8"
+
+    def iam_sm4_key(self) -> str:
+        """Return the decrypted SM4 key used by the logout callback."""
+        provider = self._services.sso_repo.get_by_kind("iam")
+        if provider is None or not provider.enabled:
+            raise ValueError("SSO is disabled")
+        encrypted = self._services.secret_repo.get(self._IAM_SECRET_KEY)
+        if encrypted is None:
+            raise ValueError("IAM SM4 key is not configured")
+        return decrypt_secret(self._services.secret_repo, encrypted)
+
+    async def handle_iam_callback(
+        self,
+        *,
+        code: str,
+        public_base: str,
+        redirect_after: str | None = None,
+    ) -> RedirectResult:
+        """Finish the IAM login without the generic ``state`` round-trip."""
+        self._services.sso_repo.delete_expired()
+        frontend = self._frontend_base(public_base)
+        provider = self._services.sso_repo.get_by_kind("iam")
+        if provider is None or not provider.enabled:
+            return self._error_redirect(frontend, "disabled")
+        adapter = self._adapter("iam")
+        if not adapter.is_configured(provider) or not code:
+            return self._error_redirect(frontend, "misconfigured")
+
+        frontend = self._frontend_base(public_base, provider=provider)
+        redirect_uri = build_redirect_uri(public_base, adapter.callback_path)
+        state = secrets.token_hex(16)
+        self._services.sso_repo.create_login_state(
+            state=state,
+            provider_id=provider.id,
+            nonce="",
+            code_verifier="",
+            redirect_after=sanitize_redirect_after(redirect_after),
+            expires_at=int(time.time()) + _LOGIN_STATE_TTL_SECONDS,
+        )
+        login_state = self._services.sso_repo.take_login_state(state)
+        if login_state is None:
+            return self._error_redirect(frontend, "state")
+
+        try:
+            subject, claims = await asyncio.get_running_loop().run_in_executor(
+                None,
+                partial(
+                    adapter.complete_login,
+                    code,
+                    row=provider,
+                    login_state=login_state,
+                    redirect_uri=redirect_uri,
+                ),
+            )
+        except (httpx.HTTPError, ValueError):
+            logger.exception("IAM callback exchange failed")
+            return self._error_redirect(frontend, "exchange")
+
+        if not subject:
+            return self._error_redirect(frontend, "invalid_token")
+        try:
+            user = await self._user_manager.resolve_or_create_sso_user(
+                provider_id=provider.id, subject=subject, claims=claims
+            )
+        except OctopError as exc:
+            if exc.code is ErrorCode.USER_DISABLED:
+                return self._error_redirect(frontend, "disabled")
+            if exc.code is ErrorCode.SSO_IDENTITY_TAKEN:
+                return self._error_redirect(frontend, "identity_taken")
+            return self._error_redirect(frontend, "generic")
+        except Exception:
+            logger.exception("IAM user provisioning failed")
+            return self._error_redirect(frontend, "generic")
+
+        login_code = secrets.token_urlsafe(32)
+        self._services.sso_repo.attach_login_code(
+            state,
+            login_code=login_code,
+            user_id=user.id,
+            expires_at=int(time.time()) + _LOGIN_CODE_TTL_SECONDS,
+        )
+        params = {"code": login_code, "redirect": login_state.redirect_after}
+        return RedirectResult(f"{frontend}/login/oidc/complete#{urlencode(params)}")
+
+    def logout_url_for_kind(self, kind: str, *, public_base: str) -> dict[str, str]:
+        """Build the IdP single-logout URL and return it for the browser to follow."""
+        provider = self._enabled_provider_for_kind(kind)
+        adapter = self._adapter(kind)
+        extra = provider.extra
+
+        def _value(name: str) -> str:
+            raw = extra.get(name)
+            return str(raw).strip().rstrip("/") if isinstance(raw, str) else ""
+
+        front = _value("front_origin")
+        if not front:
+            raise ValueError("SSO is misconfigured")
+        entity_id = _value("entity_id") or provider.client_id
+        app_origin = _value("app_origin") or public_base.rstrip("/")
+        query = urlencode(
+            {
+                "redirctToUrl": app_origin,
+                "redirectToLogin": "true",
+                "entityId": entity_id,
+            }
+        )
+        return {
+            "logout_url": f"{front}/idp/profile/OAUTH2/Redirect/GLO?{query}",
+            "callback_path": adapter.callback_path,
+        }
 
     def _adapter(self, kind: str) -> IdentityProvider:
         adapter = self._adapters.get(kind)

@@ -6,10 +6,11 @@ import asyncio
 import logging
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, JSONResponse, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from octop.api.common.client_ip import resolve_client_ip
+from octop.api.common.public_base import resolve_public_base
 from octop.api.deps import ACCESS_TOKEN_RESPONSE_HEADER, current_user, get_server
 from octop.infra.auth.captcha import current_env, ensure_captcha, load_effective, public_config
 from octop.infra.auth.mfa import MfaService
@@ -227,11 +228,24 @@ async def login(
     }
 
 
-@router.post("/logout", status_code=204, summary="Sign out")
-async def logout(user: Any = Depends(current_user), server: Any = Depends(get_server)) -> Response:
-    """Record an audit event for the current session. JWTs are stateless and not revoked server-side."""
+@router.post("/logout", summary="Sign out")
+async def logout(
+    request: Request, user: Any = Depends(current_user), server: Any = Depends(get_server)
+) -> Response:
+    """Record the logout and, for IAM, hand back the IdP single-logout URL.
+
+    JWTs are stateless and stay valid until expiry, so the browser must also be
+    sent to the identity provider to end the central session. Other provider
+    kinds keep the plain 204 contract.
+    """
     server.services.audit_repo.write(actor=user.username, action="auth.logout")
-    return Response(status_code=204)
+    try:
+        payload = server.sso_service.logout_url_for_kind(
+            "iam", public_base=resolve_public_base(request)
+        )
+    except (ValueError, AttributeError):
+        return Response(status_code=204)
+    return JSONResponse(payload)
 
 
 @router.get("/me", summary="Current user profile")

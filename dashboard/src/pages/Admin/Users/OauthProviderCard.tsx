@@ -28,6 +28,16 @@ interface OauthFormValues {
   client_secret?: string;
   region?: "feishu" | "lark";
   agent_id?: string;
+  /** IAM-only fields. */
+  front_origin?: string;
+  back_origin?: string;
+  entity_id?: string;
+  sm4_key?: string;
+  plain_charset?: "utf-8" | "gbk";
+  auto_provision?: boolean;
+  revoke_on_logout?: boolean;
+  default_role?: string;
+  username_claim?: string;
 }
 
 interface OauthProviderCardProps {
@@ -92,6 +102,7 @@ function OauthProviderCardLive({
   const [toggling, setToggling] = useState(false);
   const [redirectUri, setRedirectUri] = useState("");
   const [hasClientSecret, setHasClientSecret] = useState(false);
+  const [hasSm4Key, setHasSm4Key] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedDomain, setCopiedDomain] = useState(false);
@@ -114,9 +125,19 @@ function OauthProviderCardLive({
           typeof config.extra?.agent_id === "string"
             ? config.extra.agent_id
             : "",
+        front_origin: config.extra?.front_origin ?? "",
+        back_origin: config.extra?.back_origin ?? "",
+        entity_id: config.extra?.entity_id ?? "",
+        sm4_key: undefined,
+        plain_charset: config.extra?.plain_charset === "gbk" ? "gbk" : "utf-8",
+        auto_provision: config.extra?.auto_provision ?? true,
+        revoke_on_logout: config.extra?.revoke_on_logout ?? false,
+        default_role: config.extra?.default_role ?? "",
+        username_claim: config.extra?.username_claim ?? "loginName",
       });
       setRedirectUri(config.redirect_uri ?? "");
       setHasClientSecret(config.has_client_secret);
+      setHasSm4Key(Boolean(config.extra?.has_sm4_key));
       setDirty(false);
       setTestResult(null);
       queueMicrotask(() => {
@@ -157,6 +178,20 @@ function OauthProviderCardLive({
         body.extra = {
           ...body.extra,
           agent_id: values.agent_id?.trim() || "",
+        };
+      }
+      if (provider.hasIamSettings) {
+        body.extra = {
+          ...body.extra,
+          front_origin: values.front_origin?.trim() || "",
+          back_origin: values.back_origin?.trim() || "",
+          entity_id: values.entity_id?.trim() || "",
+          plain_charset: values.plain_charset === "gbk" ? "gbk" : "utf-8",
+          auto_provision: values.auto_provision ?? true,
+          revoke_on_logout: values.revoke_on_logout ?? false,
+          default_role: values.default_role?.trim() || "",
+          username_claim: values.username_claim?.trim() || "",
+          sm4_key: values.sm4_key?.trim() || undefined,
         };
       }
       applyConfig(await ssoApi.putOauthProvider(provider.kind, body));
@@ -299,6 +334,112 @@ function OauthProviderCardLive({
         >
           <Input autoComplete="off" />
         </Form.Item>
+      ) : null}
+      {provider.hasIamSettings ? (
+        <>
+          <div className={styles.ssoFieldGrid}>
+            <Form.Item
+              name="front_origin"
+              label={t("adminSso.iamFrontOrigin")}
+              rules={[
+                { required: true, message: t("adminSso.iamOriginRequired") },
+              ]}
+              extra={t("adminSso.iamFrontOriginHint")}
+            >
+              <Input autoComplete="off" placeholder="https://iam.example.com" />
+            </Form.Item>
+            <Form.Item
+              name="back_origin"
+              label={t("adminSso.iamBackOrigin")}
+              rules={[
+                { required: true, message: t("adminSso.iamOriginRequired") },
+              ]}
+              extra={t("adminSso.iamBackOriginHint")}
+            >
+              <Input autoComplete="off" placeholder="https://iam.example.com" />
+            </Form.Item>
+          </div>
+          <div className={styles.ssoFieldGrid}>
+            <Form.Item
+              name="entity_id"
+              label={t("adminSso.iamEntityId")}
+              extra={t("adminSso.iamEntityHint")}
+            >
+              <Input autoComplete="off" />
+            </Form.Item>
+            <Form.Item
+              name="plain_charset"
+              label={t("adminSso.iamPlainCharset")}
+              extra={t("adminSso.iamPlainCharsetHint")}
+            >
+              <Select
+                options={[
+                  { value: "utf-8", label: "UTF-8" },
+                  { value: "gbk", label: "GBK" },
+                ]}
+              />
+            </Form.Item>
+          </div>
+          <div className={styles.ssoFieldGrid}>
+            <Form.Item
+              name="sm4_key"
+              label={
+                <span className={styles.ssoSecretLabel}>
+                  {t("adminSso.iamSm4Key")}
+                  {hasSm4Key && (
+                    <Tag className={styles.ssoSecretTag}>
+                      <Lock size={11} />
+                      {t("adminSso.clientSecretConfiguredTag")}
+                    </Tag>
+                  )}
+                </span>
+              }
+              extra={
+                hasSm4Key
+                  ? t("adminSso.clientSecretConfigured")
+                  : t("adminSso.iamSm4KeyHint")
+              }
+            >
+              <Input.Password
+                autoComplete="new-password"
+                placeholder={
+                  hasSm4Key ? t("adminSso.clientSecretPlaceholder") : undefined
+                }
+              />
+            </Form.Item>
+            <Form.Item
+              name="username_claim"
+              label={t("adminSso.iamUsernameClaim")}
+              extra={t("adminSso.iamUsernameClaimHint")}
+            >
+              <Input autoComplete="off" placeholder="loginName" />
+            </Form.Item>
+          </div>
+          <div className={styles.ssoFieldGrid}>
+            <Form.Item
+              name="default_role"
+              label={t("adminSso.iamDefaultRole")}
+              extra={t("adminSso.iamDefaultRoleHint")}
+            >
+              <Input autoComplete="off" />
+            </Form.Item>
+            <Form.Item
+              name="auto_provision"
+              label={t("adminSso.iamAutoProvision")}
+              valuePropName="checked"
+            >
+              <Switch />
+            </Form.Item>
+          </div>
+          <Form.Item
+            name="revoke_on_logout"
+            label={t("adminSso.iamRevokeOnLogout")}
+            valuePropName="checked"
+            extra={t("adminSso.iamRevokeOnLogoutHint")}
+          >
+            <Switch />
+          </Form.Item>
+        </>
       ) : null}
     </>
   );

@@ -604,7 +604,9 @@ export const authApi = {
 
   /** Server-side logout (best-effort; client clears token regardless). */
   logout: () =>
-    request<void>("/auth/logout", { method: "POST" }).catch(() => undefined),
+    request<{ logout_url?: string }>("/auth/logout", { method: "POST" }).catch(
+      () => undefined,
+    ),
 
   /** Get the current authenticated user. */
   me: () => request<OctopUser>("/auth/me"),

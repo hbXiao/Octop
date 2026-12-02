@@ -6834,7 +6834,8 @@
       "oidc": "SSO",
       "feishu": "飞书",
       "dingtalk": "钉钉",
-      "wecom": "企业微信"
+      "wecom": "企业微信",
+      "iam": "IAM"
     },
     "oidcComplete": {
       "title": "正在完成单点登录",
@@ -7300,7 +7301,8 @@
     "mfaReset": "重置 MFA",
     "mfaResetConfirm": "清除 {{username}} 的全部 MFA 因素？对方需要重新登记。",
     "mfaResetSuccess": "已重置 MFA。",
-    "mfaResetFailed": "无法重置 MFA。"
+    "mfaResetFailed": "无法重置 MFA。",
+    "tabIam": "IAM"
   },
   "adminSso": {
     "panelTitle": "单点登录",
@@ -7517,7 +7519,30 @@
         "cleartext_ldap": "当前连接是未加密的 ldap://。仅适用于字面量内网或回环地址；口令会以明文在网上传输。"
       },
       "subjectAttributeDetected": "检测到该目录提供 {{name}}，建议设为身份主键，这样用户改名后仍对应同一账号。"
-    }
+    },
+    "iamTitle": "统一认证中心（IAM）",
+    "iamDesc": "对接企业内部统一认证中心，由 IAM 完成用户登录与登出。",
+    "iamEnabled": "启用 IAM 登录",
+    "iamRedirectHint": "在 IAM 侧登记该回调地址：",
+    "iamRedirectDocs": "详细对接说明请参考内部接入文档。",
+    "iamFrontOrigin": "IAM 前端地址",
+    "iamBackOrigin": "IAM 后端地址",
+    "iamOriginRequired": "请填写完整地址",
+    "iamFrontOriginHint": "用户浏览器可见的地址，用于登录与登出跳转",
+    "iamBackOriginHint": "服务端调用地址，用于换取令牌与探活",
+    "iamEntityId": "entityId",
+    "iamEntityHint": "留空时默认使用 App ID",
+    "iamPlainCharset": "登出通知字符集",
+    "iamPlainCharsetHint": "须与 IAM 侧加密实现一致",
+    "iamSm4Key": "SM4 密钥",
+    "iamSm4KeyHint": "16 字节，用于解密登出通知",
+    "iamUsernameClaim": "用户名字段",
+    "iamUsernameClaimHint": "默认 loginName",
+    "iamDefaultRole": "默认角色",
+    "iamDefaultRoleHint": "自动创建用户时使用的角色",
+    "iamAutoProvision": "首次登录自动创建用户",
+    "iamRevokeOnLogout": "登出时吊销本地会话",
+    "iamRevokeOnLogoutHint": "开启后登出会提升密码版本，使旧令牌立即失效"
   },
   "adminAudit": {
     "loadFailed": "加载失败",

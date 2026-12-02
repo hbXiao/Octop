@@ -1,6 +1,6 @@
 /** Catalog of App-ID OAuth providers shown under the admin SSO OAuth family. */
 
-export type OauthAppKind = "feishu" | "dingtalk" | "wecom";
+export type OauthAppKind = "feishu" | "dingtalk" | "wecom" | "iam";
 
 export interface OauthProviderDef {
   kind: OauthAppKind;
@@ -24,6 +24,8 @@ export interface OauthProviderDef {
    * When true, the admin aside also shows the hostname to copy.
    */
   showCallbackDomain?: boolean;
+  /** Unified authentication centre: origin pair, entity id and SM4 logout key. */
+  hasIamSettings?: boolean;
   redirectHintKey?: string;
   redirectDocsKey?: string;
 }
@@ -59,5 +61,16 @@ export const OAUTH_APP_PROVIDERS: OauthProviderDef[] = [
     showCallbackDomain: true,
     redirectHintKey: "adminSso.wecomRedirectHint",
     redirectDocsKey: "adminSso.wecomRedirectDocs",
+  },
+  {
+    kind: "iam",
+    available: true,
+    titleKey: "adminSso.iamTitle",
+    descKey: "adminSso.iamDesc",
+    defaultNameKey: "login.providerKind.iam",
+    enabledAriaKey: "adminSso.iamEnabled",
+    redirectHintKey: "adminSso.iamRedirectHint",
+    redirectDocsKey: "adminSso.iamRedirectDocs",
+    hasIamSettings: true,
   },
 ];

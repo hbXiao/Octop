@@ -126,7 +126,16 @@ export default function AvatarDropdown({
     if (isDesktopShell() && user?.username === "local") {
       holdDesktopLocalAutoLogin();
     }
-    await authApi.logout();
+    const logoutResult = await authApi.logout();
+    const ssoLogoutUrl =
+      typeof logoutResult?.logout_url === "string"
+        ? logoutResult.logout_url
+        : "";
+    if (ssoLogoutUrl && /^https?:/i.test(ssoLogoutUrl)) {
+      clearAuthToken();
+      window.location.assign(ssoLogoutUrl);
+      return;
+    }
     clearAuthToken();
     await applyGuestLocale();
     navigate("/login", { replace: true });

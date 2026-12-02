@@ -29,6 +29,7 @@ _SSO_KIND_PERMISSION = {
     "wecom": "sso_wecom",
     "dingtalk": "sso_dingtalk",
     "oidc": "sso_oidc",
+    "iam": "sso_oidc",
 }
 
 
@@ -44,7 +45,7 @@ def _require_sso_kind(user: User, kind: str) -> None:
 
 router = APIRouter()
 
-SsoKind = Literal["oidc", "feishu", "dingtalk", "wecom"]
+SsoKind = Literal["oidc", "feishu", "dingtalk", "wecom", "iam"]
 
 
 class OauthStartBody(BaseModel):
@@ -108,12 +109,13 @@ async def oauth_start(
             ),
         )
         state = started.get("state")
-        if not isinstance(state, str) or not state:
+        if body.kind != "iam" and (not isinstance(state, str) or not state):
             raise ValueError("OAuth authorization state is missing")
     except ValueError as exc:
         raise _bad_request(exc) from exc
     response = JSONResponse(started)
-    set_sso_state_cookie(response, request, state)
+    if isinstance(state, str) and state:
+        set_sso_state_cookie(response, request, state)
     return response
 
 
@@ -174,12 +176,13 @@ async def oauth_bind_start(
             ),
         )
         state = started.get("state")
-        if not isinstance(state, str) or not state:
+        if body.kind != "iam" and (not isinstance(state, str) or not state):
             raise ValueError("OAuth authorization state is missing")
     except ValueError as exc:
         raise _bad_request(exc) from exc
     response = JSONResponse(started)
-    set_sso_state_cookie(response, request, state)
+    if isinstance(state, str) and state:
+        set_sso_state_cookie(response, request, state)
     return response
 
 

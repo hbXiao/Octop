@@ -6834,7 +6834,8 @@
       "oidc": "SSO",
       "feishu": "Feishu",
       "dingtalk": "DingTalk",
-      "wecom": "WeCom"
+      "wecom": "WeCom",
+      "iam": "IAM"
     },
     "oidcComplete": {
       "title": "Completing single sign-on",
@@ -7300,7 +7301,8 @@
     "mfaReset": "Reset MFA",
     "mfaResetConfirm": "Clear all MFA factors for {{username}}? They will need to enroll again.",
     "mfaResetSuccess": "MFA reset.",
-    "mfaResetFailed": "Could not reset MFA."
+    "mfaResetFailed": "Could not reset MFA.",
+    "tabIam": "IAM"
   },
   "adminSso": {
     "panelTitle": "Single sign-on",
@@ -7517,7 +7519,30 @@
         "cleartext_ldap": "This connection is plain ldap://. That is only allowed for a literal private or loopback address, and passwords travel in clear text."
       },
       "subjectAttributeDetected": "Detected {{name}} on this directory — set it as the identity key so renames keep the same account."
-    }
+    },
+    "iamTitle": "Unified authentication (IAM)",
+    "iamDesc": "Connect to the corporate identity provider for sign-in and sign-out.",
+    "iamEnabled": "Enable IAM sign-in",
+    "iamRedirectHint": "Register this callback at the IdP:",
+    "iamRedirectDocs": "See the internal integration guide for details.",
+    "iamFrontOrigin": "IAM frontend origin",
+    "iamBackOrigin": "IAM backend origin",
+    "iamOriginRequired": "Enter a full origin",
+    "iamFrontOriginHint": "Browser-facing origin used for sign-in and sign-out redirects",
+    "iamBackOriginHint": "Server-side origin used for token exchange and health probe",
+    "iamEntityId": "entityId",
+    "iamEntityHint": "Defaults to the App ID when empty",
+    "iamPlainCharset": "Logout payload charset",
+    "iamPlainCharsetHint": "Must match the IdP encryption implementation",
+    "iamSm4Key": "SM4 key",
+    "iamSm4KeyHint": "16 bytes, decrypts the logout notification",
+    "iamUsernameClaim": "Username field",
+    "iamUsernameClaimHint": "Defaults to loginName",
+    "iamDefaultRole": "Default role",
+    "iamDefaultRoleHint": "Role applied when a user is auto-provisioned",
+    "iamAutoProvision": "Create users on first sign-in",
+    "iamRevokeOnLogout": "Revoke local sessions on sign-out",
+    "iamRevokeOnLogoutHint": "Bumps the password version so older tokens stop working"
   },
   "adminAudit": {
     "loadFailed": "Load failed",

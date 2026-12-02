@@ -136,6 +136,7 @@ export const USERS_TAB_PERMISSIONS = {
   feishu: "sso_feishu",
   wecom: "sso_wecom",
   dingtalk: "sso_dingtalk",
+  iam: "sso_oidc",
   oidc: "sso_oidc",
   ldap: "sso_ldap",
 } as const;
