@@ -282,6 +282,13 @@ function OauthProviderCardLive({
 
   const previewName = displayName.trim() || t(provider.defaultNameKey);
 
+  const logoutUri = provider.hasIamSettings
+    ? redirectUri.replace(
+        "/api/auth/iam/callback",
+        "/api/auth/iam/logout/notify",
+      )
+    : redirectUri;
+
   const guideStep = (() => {
     const credentialsReady =
       Boolean(clientId.trim()) &&
@@ -436,14 +443,22 @@ function OauthProviderCardLive({
               />
             </Form.Item>
           }
-          redirectUri={redirectUri}
-          redirectHint={t(
-            provider.redirectHintKey ?? "adminSso.oauthRedirectHint",
-            { name: t(provider.defaultNameKey) },
-          )}
-          redirectDocs={t(
-            provider.redirectDocsKey ?? "adminSso.oauthRedirectDocs",
-          )}
+          redirectUri={logoutUri}
+          redirectTitle={
+            provider.hasIamSettings ? t("adminSso.iamLogoutAddress") : undefined
+          }
+          redirectHint={
+            provider.hasIamSettings
+              ? t("adminSso.iamLogoutHint")
+              : t(provider.redirectHintKey ?? "adminSso.oauthRedirectHint", {
+                  name: t(provider.defaultNameKey),
+                })
+          }
+          redirectDocs={
+            provider.hasIamSettings
+              ? t("adminSso.iamCallbackNote", { url: redirectUri })
+              : t(provider.redirectDocsKey ?? "adminSso.oauthRedirectDocs")
+          }
           callbackDomain={callbackDomain || undefined}
           callbackDomainHint={
             provider.showCallbackDomain

@@ -7532,8 +7532,13 @@
     "iamBackOriginHint": "Server-side origin used for token exchange and health probe",
     "iamEntityId": "entityId",
     "iamEntityHint": "Defaults to the App ID when empty",
-    "iamSm4Key": "SM4 key",
-    "iamSm4KeyHint": "16 bytes, decrypts the logout notification"
+    "iamSm4Key": "sm4Key",
+    "iamSm4KeyHint": "16 bytes, decrypts the logout notification",
+    "iamClientId": "client_id",
+    "iamClientSecret": "client_secret",
+    "iamLogoutAddress": "Logout URL",
+    "iamLogoutHint": "The IdP calls this URL after sign-out:",
+    "iamCallbackNote": "The sign-in callback {{url}} still has to be registered at the IdP."
   },
   "adminAudit": {
     "loadFailed": "Load failed",

@@ -22,6 +22,8 @@ interface SsoAppProviderShellProps {
   enableSwitch: ReactNode;
   redirectUri: string;
   redirectHint: string;
+  /** Override the card title (IAM shows its logout endpoint here). */
+  redirectTitle?: string;
   redirectDocs?: string;
   /** Host-only domain for providers like WeCom (“授权回调域”). */
   callbackDomain?: string;
@@ -50,6 +52,7 @@ export default function SsoAppProviderShell({
   enableSwitch,
   redirectUri,
   redirectHint,
+  redirectTitle,
   redirectDocs,
   callbackDomain,
   callbackDomainHint,
@@ -118,7 +121,7 @@ export default function SsoAppProviderShell({
         <section className={styles.ssoRedirectCard}>
           <div className={styles.ssoRedirectHeader}>
             <h4 className={styles.ssoSectionTitle}>
-              {t("adminSso.redirectUri")}
+              {redirectTitle ?? t("adminSso.redirectUri")}
             </h4>
             <p className={styles.ssoSectionHint}>{redirectHint}</p>
           </div>

@@ -69,6 +69,8 @@ export const OAUTH_APP_PROVIDERS: OauthProviderDef[] = [
     descKey: "adminSso.iamDesc",
     defaultNameKey: "login.providerKind.iam",
     enabledAriaKey: "adminSso.iamEnabled",
+    clientIdKey: "adminSso.iamClientId",
+    clientSecretKey: "adminSso.iamClientSecret",
     redirectHintKey: "adminSso.iamRedirectHint",
     redirectDocsKey: "adminSso.iamRedirectDocs",
     hasIamSettings: true,

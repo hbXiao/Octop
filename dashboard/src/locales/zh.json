@@ -7532,8 +7532,13 @@
     "iamBackOriginHint": "服务端调用地址，用于换取令牌与探活",
     "iamEntityId": "entityId",
     "iamEntityHint": "留空时默认使用 App ID",
-    "iamSm4Key": "SM4 密钥",
-    "iamSm4KeyHint": "16 字节，用于解密登出通知"
+    "iamSm4Key": "sm4Key",
+    "iamSm4KeyHint": "16 字节，用于解密登出通知",
+    "iamClientId": "client_id",
+    "iamClientSecret": "client_secret",
+    "iamLogoutAddress": "登出地址",
+    "iamLogoutHint": "IAM 登出后回调该地址通知本地会话结束：",
+    "iamCallbackNote": "登录回调地址 {{url}} 仍需在 IAM 侧登记。"
   },
   "adminAudit": {
     "loadFailed": "加载失败",
