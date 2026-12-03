@@ -7532,17 +7532,8 @@
     "iamBackOriginHint": "服务端调用地址，用于换取令牌与探活",
     "iamEntityId": "entityId",
     "iamEntityHint": "留空时默认使用 App ID",
-    "iamPlainCharset": "登出通知字符集",
-    "iamPlainCharsetHint": "须与 IAM 侧加密实现一致",
     "iamSm4Key": "SM4 密钥",
-    "iamSm4KeyHint": "16 字节，用于解密登出通知",
-    "iamUsernameClaim": "用户名字段",
-    "iamUsernameClaimHint": "默认 loginName",
-    "iamDefaultRole": "默认角色",
-    "iamDefaultRoleHint": "自动创建用户时使用的角色",
-    "iamAutoProvision": "首次登录自动创建用户",
-    "iamRevokeOnLogout": "登出时吊销本地会话",
-    "iamRevokeOnLogoutHint": "开启后登出会提升密码版本，使旧令牌立即失效"
+    "iamSm4KeyHint": "16 字节，用于解密登出通知"
   },
   "adminAudit": {
     "loadFailed": "加载失败",

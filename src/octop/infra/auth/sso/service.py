@@ -358,17 +358,16 @@ class SsoService:
         return user
 
     _IAM_SECRET_KEY = "sso_iam_sm4_key"
+    # Only fields the adapter/logout path actually reads; everything else is
+    # deliberately not configurable so the admin page cannot promise behaviour
+    # the backend does not implement.
     _IAM_STRING_FIELDS = (
         "front_origin",
         "back_origin",
         "app_origin",
         "entity_id",
         "client_type",
-        "plain_charset",
-        "default_role",
-        "username_claim",
     )
-    _IAM_BOOL_FIELDS = ("auto_provision", "revoke_on_logout")
 
     def _iam_extra(
         self,
@@ -381,8 +380,12 @@ class SsoService:
         repo = secret_repo or self._services.secret_repo
         raw = body.get("extra")
         incoming = dict(raw) if isinstance(raw, Mapping) else {}
-        # ``base`` already merged the raw payload; never persist the key itself.
-        extra = {str(key): value for key, value in base.items() if key != "sm4_key"}
+        # Rebuild the JSON column from the whitelist so retired keys disappear.
+        extra: dict[str, Any] = {
+            str(key): value
+            for key, value in base.items()
+            if key in self._IAM_STRING_FIELDS
+        }
         for field_name in self._IAM_STRING_FIELDS:
             if field_name in incoming:
                 value = incoming.get(field_name)
@@ -393,9 +396,6 @@ class SsoService:
                     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
                         raise ValueError(f"{field_name} must be an absolute http(s) origin")
                 extra[field_name] = text
-        for field_name in self._IAM_BOOL_FIELDS:
-            if field_name in incoming:
-                extra[field_name] = bool(incoming.get(field_name))
         sm4_key = incoming.get("sm4_key")
         if isinstance(sm4_key, str) and sm4_key:
             if len(sm4_key.encode("utf-8")) != 16:
@@ -405,11 +405,12 @@ class SsoService:
         return extra
 
     def iam_plain_charset(self) -> str:
-        """Return the configured plaintext charset for the logout payload."""
-        provider = self._services.sso_repo.get_by_kind("iam")
-        raw = provider.extra.get("plain_charset") if provider is not None else None
-        value = str(raw).strip().lower() if isinstance(raw, str) else ""
-        return value if value in {"utf-8", "gbk"} else "utf-8"
+        """Charset of the logout payload plaintext.
+
+        Fixed to UTF-8: the IdP helper class decodes with UTF-8, so exposing a
+        charset switch would only invite a mismatch.
+        """
+        return "utf-8"
 
     def iam_sm4_key(self) -> str:
         """Return the decrypted SM4 key used by the logout callback."""

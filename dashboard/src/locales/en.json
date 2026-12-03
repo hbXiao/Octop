@@ -7532,17 +7532,8 @@
     "iamBackOriginHint": "Server-side origin used for token exchange and health probe",
     "iamEntityId": "entityId",
     "iamEntityHint": "Defaults to the App ID when empty",
-    "iamPlainCharset": "Logout payload charset",
-    "iamPlainCharsetHint": "Must match the IdP encryption implementation",
     "iamSm4Key": "SM4 key",
-    "iamSm4KeyHint": "16 bytes, decrypts the logout notification",
-    "iamUsernameClaim": "Username field",
-    "iamUsernameClaimHint": "Defaults to loginName",
-    "iamDefaultRole": "Default role",
-    "iamDefaultRoleHint": "Role applied when a user is auto-provisioned",
-    "iamAutoProvision": "Create users on first sign-in",
-    "iamRevokeOnLogout": "Revoke local sessions on sign-out",
-    "iamRevokeOnLogoutHint": "Bumps the password version so older tokens stop working"
+    "iamSm4KeyHint": "16 bytes, decrypts the logout notification"
   },
   "adminAudit": {
     "loadFailed": "Load failed",

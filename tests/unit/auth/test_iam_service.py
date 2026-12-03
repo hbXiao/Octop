@@ -41,8 +41,6 @@ def _configure(service: SsoService, *, enabled: bool = True) -> None:
                 "back_origin": "https://serveriamin.example.com",
                 "entity_id": "sjztdnfwsit",
                 "sm4_key": "123456789123456q",
-                "plain_charset": "gbk",
-                "auto_provision": True,
             },
         },
     )
@@ -54,12 +52,38 @@ def test_put_config_stores_extra_and_hides_sm4_key(service: SsoService) -> None:
     assert provider is not None
     assert provider.display_name == "统一认证"
     assert provider.extra["front_origin"] == "https://iamin.example.com"
-    assert provider.extra["plain_charset"] == "gbk"
-    assert provider.extra["auto_provision"] is True
     assert provider.extra["has_sm4_key"] is True
     assert "sm4_key" not in provider.extra
     assert service.iam_sm4_key() == "123456789123456q"
-    assert service.iam_plain_charset() == "gbk"
+    assert service.iam_plain_charset() == "utf-8"
+
+
+def test_put_config_drops_retired_keys(service: SsoService) -> None:
+    _configure(service)
+    service.put_config_for_kind(
+        "iam",
+        {
+            "enabled": True,
+            "client_id": "sjztdnfwsit",
+            "extra": {
+                "plain_charset": "gbk",
+                "default_role": "admin",
+                "username_claim": "userName",
+                "auto_provision": False,
+                "revoke_on_logout": True,
+            },
+        },
+    )
+    provider = service._services.sso_repo.get_by_kind("iam")
+    assert provider is not None
+    for retired in (
+        "plain_charset",
+        "default_role",
+        "username_claim",
+        "auto_provision",
+        "revoke_on_logout",
+    ):
+        assert retired not in provider.extra
 
 
 def test_put_config_rejects_bad_sm4_key(service: SsoService) -> None:

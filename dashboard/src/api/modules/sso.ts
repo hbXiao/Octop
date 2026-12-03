@@ -102,11 +102,6 @@ export interface OauthAppExtra {
   app_origin?: string;
   entity_id?: string;
   client_type?: string;
-  plain_charset?: string;
-  auto_provision?: boolean;
-  default_role?: string;
-  username_claim?: string;
-  revoke_on_logout?: boolean;
   /** Write-only: the server keeps it out of the stored JSON. */
   sm4_key?: string;
   /** Read-only: whether an SM4 key is already stored. */
