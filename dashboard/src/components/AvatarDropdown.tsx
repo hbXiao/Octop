@@ -349,16 +349,18 @@ export default function AvatarDropdown({
         <ThemeSwitcher compact />
       </div>
 
-      <a
-        className={styles.menuItem}
-        href={HELP_FEEDBACK_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={() => setMenuOpen(false)}
-      >
-        <CircleHelp size={16} strokeWidth={1.8} />
-        <span>{t("account.helpFeedback")}</span>
-      </a>
+      {userCan(user, "update") && (
+        <a
+          className={styles.menuItem}
+          href={HELP_FEEDBACK_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => setMenuOpen(false)}
+        >
+          <CircleHelp size={16} strokeWidth={1.8} />
+          <span>{t("account.helpFeedback")}</span>
+        </a>
+      )}
 
       {onOpenOnboarding ? (
         <button
@@ -371,16 +373,18 @@ export default function AvatarDropdown({
         </button>
       ) : null}
 
-      <a
-        className={styles.menuItem}
-        href={GITHUB_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={() => setMenuOpen(false)}
-      >
-        <Github size={16} strokeWidth={1.8} />
-        <span>{t("account.projectUrl")}</span>
-      </a>
+      {userCan(user, "update") && (
+        <a
+          className={styles.menuItem}
+          href={GITHUB_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => setMenuOpen(false)}
+        >
+          <Github size={16} strokeWidth={1.8} />
+          <span>{t("account.projectUrl")}</span>
+        </a>
+      )}
 
       {onCustomizeNav ? (
         <button
