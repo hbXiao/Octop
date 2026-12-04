@@ -75,6 +75,7 @@ async def handle_knowledge_mcp(
     locale: str,
     catalog: list[dict[str, str]],
     services: Any,
+    user_name: str | None = None,
 ) -> dict[str, Any]:
     """Answer one JSON-RPC request. An empty dict means the caller should return 202."""
     method = str(body.get("method") or "")
@@ -126,6 +127,7 @@ async def handle_knowledge_mcp(
             knowledge_base_ids=knowledge_base_ids,
             k=_passage_limit(arguments.get("k")),
             locale=locale,
+            user_name=user_name,
         )
         if not text:
             text = "No relevant passages found."

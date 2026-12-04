@@ -313,5 +313,6 @@ async def polish_prompt(
         text=body.text,
         locale=resolve_request_locale(request),
         default_model=body.default_model,
+        user_name=getattr(user, "username", None),
     )
     return {"text": polished}

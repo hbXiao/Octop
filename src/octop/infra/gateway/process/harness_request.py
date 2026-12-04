@@ -316,6 +316,7 @@ def build_harness_request(
     thread_id: str,
     user_id: int,
     source: str,
+    user_name: str | None = None,
     agent_id: str | None = None,
     session_key: str | None = None,
     text: str = "",
@@ -345,6 +346,8 @@ def build_harness_request(
             configurable["session_key"] = session_key
         if reasoning_overrides:
             configurable["octop_reasoning_overrides"] = reasoning_overrides
+        if user_name:
+            configurable["user_name"] = user_name
         if configurable:
             req["configurable"] = configurable
         if model:
@@ -388,6 +391,8 @@ def build_harness_request(
         configurable["session_key"] = session_key
     if reasoning_overrides:
         configurable["octop_reasoning_overrides"] = reasoning_overrides
+    if user_name:
+        configurable["user_name"] = user_name
     if configurable:
         req["configurable"] = configurable
     if model:

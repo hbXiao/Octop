@@ -260,7 +260,7 @@ def _indexed_services(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[
     )
     monkeypatch.setattr(retrieve_module, "assert_knowledge_usable", lambda *_args: None)
     monkeypatch.setattr(
-        retrieve_module, "embed_knowledge_texts", lambda _services, _texts: [[1.0, 0.0]]
+        retrieve_module, "embed_knowledge_texts", lambda _services, _texts, **_kw: [[1.0, 0.0]]
     )
     return services, user, base.id
 
@@ -292,7 +292,7 @@ def test_retrieval_keeps_the_rerankers_pick(
     _enable(services)
     seen: list[list[str]] = []
 
-    def scores(_services: Any, _query: str, texts: list[str]) -> list[float]:
+    def scores(_services: Any, _query: str, texts: list[str], **_kw: Any) -> list[float]:
         seen.append(texts)
         return [0.1 if text != "answers the question" else 0.9 for text in texts]
 

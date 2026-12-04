@@ -335,6 +335,7 @@ async def workspace_git_commit(
             include_unstaged=body.include_unstaged,
             locale=resolve_request_locale(request),
             default_model=getattr(row, "default_model", None),
+            user_name=getattr(user, "username", None),
         )
     result = await commit_paths(target, message, include_unstaged=body.include_unstaged)
     pushed = False
@@ -366,6 +367,7 @@ async def workspace_git_message(
         include_unstaged=body.include_unstaged,
         locale=resolve_request_locale(request),
         default_model=getattr(row, "default_model", None),
+        user_name=getattr(user, "username", None),
     )
     return GitMessageResultModel(message=message)
 

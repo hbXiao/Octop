@@ -1618,6 +1618,13 @@ class AgentManager:
         """Look up an agent row by its public agent_id (ULID). Returns None if absent."""
         return self._repos.agent_repo.get(agent_id)
 
+    def owner_username(self, agent_id: str) -> str | None:
+        """Login name of the agent's owner; ``None`` when unknown."""
+        from octop.infra.agents.providers.user_header import username_for_user_id  # noqa: PLC0415
+
+        row = self.get_row(agent_id)
+        return username_for_user_id(self._repos.user_repo, getattr(row, "user_id", None))
+
     def workspace_for_agent(self, agent_id: str) -> Any | None:
         """Return the agent's :class:`BackendWorkspace`.
 

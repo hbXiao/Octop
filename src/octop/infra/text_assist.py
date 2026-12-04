@@ -89,6 +89,7 @@ async def run_text_assist(
     context: dict[str, Any] | None = None,
     locale: str | Locale = "en",
     default_model: str | None = None,
+    user_name: str | None = None,
 ) -> str:
     """Polish or generate short copy for a known assist kind.
 
@@ -118,10 +119,13 @@ async def run_text_assist(
     system, user = _prompt_pair(kind=kind, text=draft, name=name, locale=loc)
     model_ref = getattr(access, "model_ref", "")
     try:
-        result = await asyncio.wait_for(
-            access.ainvoke_text(user, system=system, timeout_s=_TIMEOUT_SECONDS),
-            timeout=_TIMEOUT_SECONDS,
-        )
+        from octop_harness.llm.session_header import user_header_scope  # noqa: PLC0415
+
+        with user_header_scope(user_name):
+            result = await asyncio.wait_for(
+                access.ainvoke_text(user, system=system, timeout_s=_TIMEOUT_SECONDS),
+                timeout=_TIMEOUT_SECONDS,
+            )
     except TimeoutError:
         raise OctopError(ErrorCode.INTERNAL_ERROR, "text assist timed out") from None
     except Exception:

@@ -177,6 +177,7 @@ async def knowledge_mcp_post(
 ) -> Response:
     """Search the knowledge bases selected for one managed-agent turn."""
     from octop.infra.agents.acp.turn import knowledge_scope
+    from octop.infra.agents.providers.user_header import username_for_user_id
     from octop.infra.knowledge.mcp_gateway import handle_knowledge_mcp
     from octop.infra.knowledge.tools import KnowledgeToolServices
 
@@ -204,6 +205,9 @@ async def knowledge_mcp_post(
         locale=scope.locale,
         catalog=scope.catalog_rows(),
         services=KnowledgeToolServices(server.app_runtime.agent_registry),
+        user_name=username_for_user_id(
+            server.app_runtime.repos.user_repo, scope.user_id
+        ),
     )
     return _mcp_json(request, body, resp, session_id=session_id)
 

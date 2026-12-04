@@ -332,9 +332,12 @@ class CronDeliveryService:
             default_model=default_model,
         )
         message_kwargs = {COMPOSER_CTX_KEY: composer} if composer else None
+        from octop.infra.agents.providers.user_header import username_for_user_id  # noqa: PLC0415
+
         request = build_harness_request(
             thread_id=session.thread_id,
             user_id=session.user_id,
+            user_name=username_for_user_id(self._repos.user_repo, session.user_id),
             agent_id=command.agent_id,
             session_key=command.session_key,
             source=session.channel_type,

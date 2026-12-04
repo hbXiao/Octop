@@ -72,5 +72,6 @@ async def text_assist(
         context=body.context,
         locale=locale,
         default_model=body.default_model,
+        user_name=getattr(user, "username", None),
     )
     return TextAssistResponse(text=text)

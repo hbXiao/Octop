@@ -14,7 +14,12 @@ from octop.infra.agents.providers.probe import provider_headers
 _KNOWLEDGE_EMBEDDING_BATCH_LIMIT = 20
 
 
-def embed_knowledge_texts(services: Any, texts: list[str]) -> list[list[float]]:
+def embed_knowledge_texts(
+    services: Any,
+    texts: list[str],
+    *,
+    user_name: str | None = None,
+) -> list[list[float]]:
     """Embed texts through the selected knowledge embedding backend."""
     settings = services.settings_repo
     backend = (settings.get("knowledge_embedding_backend") or "onnx").strip().lower()
@@ -34,6 +39,9 @@ def embed_knowledge_texts(services: Any, texts: list[str]) -> list[list[float]]:
     )
     if extra:
         headers.update(extra)
+    from octop.infra.agents.providers.user_header import stamp_user_header  # noqa: PLC0415
+
+    stamp_user_header(headers, getattr(provider, "name", None), user_name)
     with httpx.Client(timeout=60.0) as client:
         return _embed_remote_batched(client, provider.base_url.rstrip("/"), headers, model, texts)
 

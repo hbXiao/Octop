@@ -47,7 +47,11 @@ def build_probe_chat_model(
     api_mode: str | None = None,
     api_fallback: str | None = None,
 ) -> Any:
-    """Construct a chat model from a provider row for probing."""
+    """Construct a chat model from a provider row for probing.
+
+    The identity header is written per request from the scope that
+    :func:`probe_provider_row` installs; nothing user-specific is baked here.
+    """
     from octop_harness.config import ModelConfig, ProviderConfig
     from octop_harness.llm.factory import build_chat_model
 
@@ -76,6 +80,7 @@ def build_probe_chat_model(
     model = ModelConfig.from_dict(model_data)
 
     from octop.infra.agents.providers.store import resolve_provider_stream_usage
+    from octop.infra.agents.providers.user_header import user_header_for_provider
 
     provider = ProviderConfig(
         id=row.name,
@@ -88,6 +93,7 @@ def build_probe_chat_model(
             provider_name=row.name,
             extra=extra,
         ),
+        user_header=user_header_for_provider(row.name),
     )
     return build_chat_model(provider, model)
 
@@ -181,7 +187,11 @@ def _friendly_probe_error(exc: BaseException | str, *, locale: str) -> str:
 
 
 async def _probe_embedding_endpoint(
-    row: Any, *, model_id: str, locale: str = "en"
+    row: Any,
+    *,
+    model_id: str,
+    locale: str = "en",
+    user_name: str | None = None,
 ) -> dict[str, Any]:
     """POST OpenAI-compatible ``{base}/embeddings`` and time the round-trip."""
     started = time.perf_counter()
@@ -195,6 +205,9 @@ async def _probe_embedding_endpoint(
         probe=True,
     )
     headers.update(extra)
+    from octop.infra.agents.providers.user_header import stamp_user_header  # noqa: PLC0415
+
+    stamp_user_header(headers, getattr(row, "name", None), user_name)
     try:
         async with httpx.AsyncClient(timeout=_FETCH_MODELS_TIMEOUT_S) as client:
             response = await client.post(
@@ -248,6 +261,7 @@ async def probe_provider_row(
     api_fallback: str | None = None,
     embedding: bool | None = None,
     locale: str = "en",
+    user_name: str | None = None,
 ) -> dict[str, Any]:
     """Probe a provider: chat models get a one-token ping; embedding models POST /embeddings."""
     from octop.infra.agents.providers.model_flags import is_onnx_local_provider
@@ -268,7 +282,7 @@ async def probe_provider_row(
 
     mid = _probe_model_id(row, model_id)
     if _should_probe_embedding(row, model_id=mid, embedding=embedding):
-        return await _probe_embedding_endpoint(row, model_id=mid, locale=locale)
+        return await _probe_embedding_endpoint(row, model_id=mid, locale=locale, user_name=user_name)
     started = time.perf_counter()
     try:
         chat = build_probe_chat_model(
@@ -277,7 +291,10 @@ async def probe_provider_row(
             api_mode=api_mode,
             api_fallback=api_fallback,
         )
-        result = await asyncio.wait_for(chat.ainvoke("ping"), timeout=30.0)
+        from octop_harness.llm.session_header import user_header_scope  # noqa: PLC0415
+
+        with user_header_scope(user_name):
+            result = await asyncio.wait_for(chat.ainvoke("ping"), timeout=30.0)
     except Exception as exc:
         logger.info(
             "provider probe failed for %s: %r (%s)",
@@ -315,6 +332,7 @@ async def fetch_openai_compatible_models(
     locale: str = "en",
     provider_name: str | None = None,
     extra: dict[str, Any] | None = None,
+    user_name: str | None = None,
 ) -> dict[str, Any]:
     """Use Tencent plan catalogs; otherwise list models via ``GET {base}/models``."""
     url = _models_list_url(base_url)
@@ -345,6 +363,9 @@ async def fetch_openai_compatible_models(
     )
     if merged_headers:
         headers.update(merged_headers)
+    from octop.infra.agents.providers.user_header import stamp_user_header  # noqa: PLC0415
+
+    stamp_user_header(headers, provider_name, user_name)
     try:
         async with httpx.AsyncClient(timeout=_FETCH_MODELS_TIMEOUT_S) as client:
             response = await client.get(url, headers=headers)

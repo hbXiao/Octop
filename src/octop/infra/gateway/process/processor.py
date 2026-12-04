@@ -790,6 +790,13 @@ class GlobalProcessor:
             user_id=user_id,
         ).model_ref
 
+
+    def _requester_username(self, user_id: int) -> str | None:
+        """Login name for ``X-Oa-User``; ``None`` when the user is unknown."""
+        from octop.infra.agents.providers.user_header import username_for_user_id  # noqa: PLC0415
+
+        return username_for_user_id(self._user_repo, user_id)
+
     def _resolve_harness_model_route(
         self,
         agent_id: str,
@@ -1087,6 +1094,7 @@ class GlobalProcessor:
         request = build_harness_request(
             thread_id=thread_id,
             user_id=user_id,
+            user_name=self._requester_username(user_id),
             agent_id=agent_id,
             session_key=session_key,
             source=f"{msg.channel_type}/{msg.channel_id}",
@@ -1772,6 +1780,7 @@ class GlobalProcessor:
         request = build_harness_request(
             thread_id=thread_id,
             user_id=user_id,
+            user_name=self._requester_username(user_id),
             agent_id=agent_id,
             session_key=session_key,
             source=source,

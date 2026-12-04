@@ -113,6 +113,7 @@ async def generate_commit_message(
     include_unstaged: bool,
     locale: str,
     default_model: str | None = None,
+    user_name: str | None = None,
 ) -> str:
     status = await get_status(target)
     files = [f for f in status.files if f.staged or include_unstaged]
@@ -129,10 +130,13 @@ async def generate_commit_message(
     )
     access = models.get(default_model)
     try:
-        raw = await asyncio.wait_for(
-            access.ainvoke_text(prompt, system=_SYSTEM_PROMPT, timeout_s=_TIMEOUT_SECONDS),
-            timeout=_TIMEOUT_SECONDS,
-        )
+        from octop_harness.llm.session_header import user_header_scope  # noqa: PLC0415
+
+        with user_header_scope(user_name):
+            raw = await asyncio.wait_for(
+                access.ainvoke_text(prompt, system=_SYSTEM_PROMPT, timeout_s=_TIMEOUT_SECONDS),
+                timeout=_TIMEOUT_SECONDS,
+            )
     except TimeoutError:
         raise OctopError(
             ErrorCode.GIT_COMMIT_MESSAGE_INVALID, "commit message generation timed out"

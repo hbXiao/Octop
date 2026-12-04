@@ -360,11 +360,15 @@ class ProactiveCareService:
         episode_context = _format_episodes_for_prompt(pick_result.episodes)
         try:
             llm = agent.model_factory.get(agent.config.pick_default_model_ref())
+            owner_name = self._agent_manager.owner_username(agent_id)
             messages = [
                 SystemMessage(content=system_prompt),
                 HumanMessage(content=f"User's recent life events:\n\n{episode_context}"),
             ]
-            care_text = await ainvoke_text(llm, messages, timeout=30.0)
+            from octop_harness.llm.session_header import user_header_scope  # noqa: PLC0415
+
+            with user_header_scope(owner_name):
+                care_text = await ainvoke_text(llm, messages, timeout=30.0)
             # Truncate to the max length
             if len(care_text) > _MAX_CARE_TEXT_LEN:
                 care_text = care_text[:_MAX_CARE_TEXT_LEN]

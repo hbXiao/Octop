@@ -92,7 +92,13 @@ def candidate_count(k: int) -> int:
     return max(k, min(max(k * _CANDIDATE_MULTIPLIER, _MIN_CANDIDATES), _MAX_CANDIDATES))
 
 
-def rerank_scores(services: Any, query: str, texts: list[str]) -> list[float] | None:
+def rerank_scores(
+    services: Any,
+    query: str,
+    texts: list[str],
+    *,
+    user_name: str | None = None,
+) -> list[float] | None:
     """Relevance score per text, aligned with ``texts``; None when reranking is off.
 
     Raises when the provider call fails, so the caller can fall back to the
@@ -110,6 +116,9 @@ def rerank_scores(services: Any, query: str, texts: list[str]) -> list[float] | 
     )
     if extra:
         headers.update(extra)
+    from octop.infra.agents.providers.user_header import stamp_user_header  # noqa: PLC0415
+
+    stamp_user_header(headers, getattr(provider, "name", None), user_name)
     with httpx.Client(timeout=_TIMEOUT_SEC) as client:
         response = client.post(
             f"{provider.base_url.rstrip('/')}/rerank",

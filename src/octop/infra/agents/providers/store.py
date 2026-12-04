@@ -20,6 +20,7 @@ from octop.infra.agents.providers.model_flags import (
     is_vision_model,
 )
 from octop.infra.agents.providers.reasoning import reasoning_capability
+from octop.infra.agents.providers.user_header import user_header_for_provider
 
 if TYPE_CHECKING:
     from octop.infra.crypto.sealed_repos import SealedProviderRepo
@@ -371,6 +372,7 @@ class ProviderStore:
                     models=models,
                     headers=headers,
                     session_header=session_header_for_provider(row.name, row.base_url, extra=extra),
+                    user_header=user_header_for_provider(row.name),
                     stream_usage=resolve_provider_stream_usage(
                         provider_name=row.name,
                         extra=extra,

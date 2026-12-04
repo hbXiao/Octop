@@ -41,6 +41,7 @@ async def retrieve_context(
     char_budget: int | None = None,
     locale: str = "en",
     visible_bases: Sequence[Any] | None = None,
+    user_name: str | None = None,
 ) -> str:
     """Return formatted readable context, skipping unavailable or failed retrieval."""
     if not (query or "").strip() or not knowledge_base_ids:
@@ -61,6 +62,7 @@ async def retrieve_context(
                 char_budget=char_budget,
                 locale=locale,
                 visible_bases=visible_bases,
+                user_name=user_name,
             ),
         )
     except Exception:
@@ -79,13 +81,16 @@ def _retrieve_context_sync(
     char_budget: int | None,
     locale: str,
     visible_bases: Sequence[Any] | None,
+    user_name: str | None = None,
 ) -> str:
     if k is None or char_budget is None:
         settings = get_advanced_settings(services.settings_repo.get)
         k = settings["retrieval_k"] if k is None else k
         char_budget = settings["context_char_budget"] if char_budget is None else char_budget
     assert_knowledge_usable(services.settings_repo.get, getattr(services, "provider_repo", None))
-    query_vectors = embed_knowledge_texts(services, [(query or "").strip()])
+    query_vectors = embed_knowledge_texts(
+        services, [(query or "").strip()], user_name=user_name
+    )
     if not query_vectors:
         return ""
 
@@ -132,7 +137,7 @@ def _retrieve_context_sync(
 
     ranked.sort(key=lambda item: item[1].score, reverse=True)
     if rerank:
-        ranked = _rerank(services, (query or "").strip(), ranked[:fetch_k])
+        ranked = _rerank(services, (query or "").strip(), ranked[:fetch_k], user_name=user_name)
     top = _with_graph_passages(services, ranked[:k], related, k=k)
     return _format_context(top, char_budget=char_budget, locale=locale, facts=facts[:MAX_FACTS])
 
@@ -184,11 +189,17 @@ def _with_graph_passages(
 
 
 def _rerank(
-    services: Any, query: str, ranked: list[tuple[Any, Hit, Any]]
+    services: Any,
+    query: str,
+    ranked: list[tuple[Any, Hit, Any]],
+    *,
+    user_name: str | None = None,
 ) -> list[tuple[Any, Hit, Any]]:
     """Reorder candidates by reranker relevance; keep the vector order if it fails."""
     try:
-        scores = rerank_scores(services, query, [hit.text for _, hit, _ in ranked])
+        scores = rerank_scores(
+            services, query, [hit.text for _, hit, _ in ranked], user_name=user_name
+        )
     except Exception:
         logger.warning("knowledge rerank failed; using vector order", exc_info=True)
         return ranked

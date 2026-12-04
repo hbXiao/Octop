@@ -53,7 +53,7 @@ def format_search_knowledge_description(
     return f"{_SEARCH_DESC_BASE}\nAttached this turn:\n{listed}"
 
 
-def _tool_ctx() -> tuple[int, bool, list[str], str]:
+def _tool_ctx() -> tuple[int, bool, list[str], str, str | None]:
     cfg = get_config().get("configurable") or {}
     user_raw = cfg.get("user")
     if user_raw is None:
@@ -65,7 +65,9 @@ def _tool_ctx() -> tuple[int, bool, list[str], str]:
     if isinstance(raw_ids, list):
         ids = [str(item).strip() for item in raw_ids if str(item).strip()]
     locale = str(cfg.get("locale") or "en")
-    return user_id, is_admin, ids, locale
+    raw_name = cfg.get("user_name")
+    user_name = str(raw_name).strip() if isinstance(raw_name, str) and raw_name.strip() else None
+    return user_id, is_admin, ids, locale, user_name
 
 
 class KnowledgeToolServices:
@@ -119,7 +121,7 @@ def build_knowledge_tools(services: Any) -> list[StructuredTool]:
         ] = None,
     ) -> str:
         try:
-            user_id, is_admin, kb_ids, locale = _tool_ctx()
+            user_id, is_admin, kb_ids, locale, user_name = _tool_ctx()
             if not kb_ids:
                 return "No knowledge bases selected for this turn."
             context = await retrieve_context(
@@ -130,6 +132,7 @@ def build_knowledge_tools(services: Any) -> list[StructuredTool]:
                 knowledge_base_ids=kb_ids,
                 k=k,
                 locale=locale,
+                user_name=user_name,
             )
             if not context:
                 return "No relevant passages found."

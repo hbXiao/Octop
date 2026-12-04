@@ -567,7 +567,7 @@ async def admin_delete_provider(
 async def admin_test_provider_draft(
     body: ProviderTestDraftBody,
     request: Request,
-    _: Any = Depends(require_permission("providers")),
+    user: Any = Depends(require_permission("providers")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Probe connectivity for a provider draft before it is saved.
@@ -599,6 +599,7 @@ async def admin_test_provider_draft(
         api_fallback=body.api_fallback,
         embedding=body.embedding,
         locale=resolve_request_locale(request),
+        user_name=getattr(user, "username", None),
     )
 
 
@@ -606,7 +607,7 @@ async def admin_test_provider_draft(
 async def admin_fetch_provider_models(
     body: ProviderFetchModelsBody,
     request: Request,
-    _: Any = Depends(require_permission("providers")),
+    user: Any = Depends(require_permission("providers")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Fetch remote model ids via OpenAI-compatible ``GET /models`` (openai kind only).
@@ -630,6 +631,7 @@ async def admin_fetch_provider_models(
         locale=resolve_request_locale(request),
         provider_name=(body.name or "").strip() or None,
         extra=_extra_dict(body.extra_json),
+        user_name=getattr(user, "username", None),
     )
 
 
@@ -762,7 +764,7 @@ async def admin_test_provider(
     provider_id: int,
     request: Request,
     body: ProviderTestBody | None = None,
-    _: Any = Depends(require_permission("providers")),
+    user: Any = Depends(require_permission("providers")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Probe a provider: chat ping, or ``POST /embeddings`` for embedding models."""
@@ -781,4 +783,5 @@ async def admin_test_provider(
         api_fallback=api_fallback,
         embedding=embedding,
         locale=resolve_request_locale(request),
+        user_name=getattr(user, "username", None),
     )

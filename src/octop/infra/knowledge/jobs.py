@@ -55,7 +55,13 @@ def process_document(services: Any, kb_id: str, doc_id: str) -> None:
         chunks = chunk_text(text, size=knobs["chunk_size"], overlap=knobs["chunk_overlap"])
         if not (text or "").strip() or not chunks:
             raise ValueError("knowledge document has no extractable text")
-        embeddings = embed_knowledge_texts(services, chunks)
+        from octop.infra.agents.providers.user_header import username_for_user_id  # noqa: PLC0415
+
+        owner_name = username_for_user_id(
+            getattr(services, "user_repo", None),
+            getattr(base, "owner_user_id", None),
+        )
+        embeddings = embed_knowledge_texts(services, chunks, user_name=owner_name)
         open_knowledge_index(services, kb_id).replace_doc_chunks(doc_id, chunks, embeddings)
         dimension = len(embeddings[0]) if embeddings else 0
         repo.update_document(doc_id, status="ready", error_message="", chunk_count=len(chunks))
