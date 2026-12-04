@@ -110,6 +110,11 @@ dev = [
 [project.scripts]
 octop = "octop.cli.main:cli"
 
+[tool.uv.sources]
+# Forked harness: track `develop` so the X-Oa-User header work ships with the
+# app. `uv lock` pins the resolved commit SHA, so builds stay reproducible.
+octop-harness = { git = "https://github.com/hbXiao/octop-harness.git", branch = "develop" }
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/octop"]
 
