@@ -74,6 +74,8 @@ const user = {
   locale: "zh",
 };
 
+const updateUser = { ...user, permissions: ["update"] };
+
 async function openSettings() {
   const view = userEvent.setup();
   render(<AvatarDropdown user={user} placement="sidebar" />);
@@ -112,9 +114,19 @@ describe("AvatarDropdown personal settings", () => {
     expect(screen.getByTestId("avatar-picker")).toBeInTheDocument();
   });
 
-  it("opens account security with the password form in one drawer", async () => {
+  it("hides account security without the update permission", async () => {
     const view = userEvent.setup();
     render(<AvatarDropdown user={user} placement="sidebar" />);
+
+    await view.click(screen.getByRole("button", { name: /Ada/ }));
+    expect(
+      screen.queryByRole("button", { name: "account.security" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens account security with the password form in one drawer", async () => {
+    const view = userEvent.setup();
+    render(<AvatarDropdown user={updateUser} placement="sidebar" />);
 
     await view.click(screen.getByRole("button", { name: /Ada/ }));
     expect(

@@ -402,10 +402,12 @@ export default function AvatarDropdown({
         <span>{t("account.settings")}</span>
       </button>
 
-      <button type="button" className={styles.menuItem} onClick={openSecurity}>
-        <ShieldCheck size={16} strokeWidth={1.8} />
-        <span>{t("account.security")}</span>
-      </button>
+      {userCan(user, "update") && (
+        <button type="button" className={styles.menuItem} onClick={openSecurity}>
+          <ShieldCheck size={16} strokeWidth={1.8} />
+          <span>{t("account.security")}</span>
+        </button>
+      )}
 
       {userCan(user, "update") && (
         <button
