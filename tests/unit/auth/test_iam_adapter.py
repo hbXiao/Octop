@@ -85,7 +85,7 @@ def test_authorize_url_has_no_state(service: SsoService) -> None:
     assert "state" not in query
 
 
-def test_complete_login_uses_login_name(service: SsoService) -> None:
+def test_complete_login_maps_iam_userinfo(service: SsoService) -> None:
     adapter = IamAdapter(service)
     row = _iam_row(service)
 
@@ -93,7 +93,17 @@ def test_complete_login_uses_login_name(service: SsoService) -> None:
         if request.url.path.endswith("/getToken"):
             return httpx.Response(200, json={"access_token": "tok"})
         if request.url.path.endswith("/getUserInfo"):
-            return httpx.Response(200, json={"loginName": "zhangsan", "dept": "IT"})
+            return httpx.Response(
+                200,
+                json={
+                    "uid": "20221114142805402-2048-535433D09",
+                    "mail": "2583291651@qq.com",
+                    "displayName": "张峰",
+                    "loginName": "zhangfeng",
+                    "mobile": "18388887777",
+                    "dept": "IT",
+                },
+            )
         return httpx.Response(404)
 
     transport = httpx.MockTransport(handler)
@@ -106,8 +116,43 @@ def test_complete_login_uses_login_name(service: SsoService) -> None:
             login_state=None,  # type: ignore[arg-type]
             redirect_uri="http://app/api/auth/iam/callback",
         )
-    assert subject == "zhangsan"
+    assert subject == "20221114142805402-2048-535433D09"
+    assert claims["sub"] == subject
+    assert claims["preferred_username"] == "zhangfeng"
+    assert claims["email"] == "2583291651@qq.com"
+    assert claims["name"] == "张峰"
+    assert claims["phone_number"] == "18388887777"
+    # Raw IdP keys survive so provider-specific data stays available.
+    assert claims["loginName"] == "zhangfeng"
     assert claims["dept"] == "IT"
+
+
+def test_complete_login_without_uid_falls_back_to_login_name(
+    service: SsoService,
+) -> None:
+    adapter = IamAdapter(service)
+    row = _iam_row(service)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/getToken"):
+            return httpx.Response(200, json={"access_token": "tok"})
+        return httpx.Response(200, json={"loginName": "zhangsan", "mail": "  "})
+
+    transport = httpx.MockTransport(handler)
+    with patch.object(
+        SsoService, "_http_client", staticmethod(lambda: httpx.Client(transport=transport))
+    ):
+        subject, claims = adapter.complete_login(
+            "code-1",
+            row=row,
+            login_state=None,  # type: ignore[arg-type]
+            redirect_uri="http://app/cb",
+        )
+    assert subject == "zhangsan"
+    assert claims["preferred_username"] == "zhangsan"
+    # Blank optional fields become None rather than empty strings.
+    assert claims["email"] is None
+    assert claims["name"] is None
 
 
 def test_complete_login_without_login_name_fails(service: SsoService) -> None:

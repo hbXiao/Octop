@@ -119,13 +119,27 @@ class IamAdapter:
         login_state: SsoLoginStateRow,
         redirect_uri: str,
     ) -> tuple[str, dict[str, Any]]:
-        """Exchange ``code`` for a token, then read the user profile."""
+        """Exchange ``code`` for a token, then read and normalise the profile.
+
+        The IdP answers with camelCase fields (``uid``/``loginName``/``mail``/
+        ``displayName``/``mobile``). Downstream code only understands standard
+        OAuth claims, so translate here and keep the raw keys alongside.
+        """
         access_token = self._get_token(row, code)
-        claims = self._get_user_info(row, access_token)
-        login_name = _text(claims.get("loginName"))
+        raw = self._get_user_info(row, access_token)
+        login_name = _text(raw.get("loginName"))
         if not login_name:
             raise ValueError("IAM userinfo has no loginName")
-        return login_name, claims
+        subject = _text(raw.get("uid")) or login_name
+        claims: dict[str, Any] = {
+            **raw,
+            "sub": subject,
+            "preferred_username": login_name,
+            "email": _text(raw.get("mail")) or None,
+            "name": _text(raw.get("displayName")) or None,
+            "phone_number": _text(raw.get("mobile")) or None,
+        }
+        return subject, claims
 
     def test_connection(self, row: SsoProviderRow) -> dict[str, bool | str]:
         try:
