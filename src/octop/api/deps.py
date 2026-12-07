@@ -73,6 +73,10 @@ _JWT_EXEMPT_EXACT = (
     "/api/auth/oauth/start",
     "/api/auth/oauth/callback",
     "/api/auth/oauth/exchange",
+    # IAM callback carries only the IdP code; single-logout is an unauthenticated
+    # server-to-server post whose authenticity rests on the SM4 payload.
+    "/api/auth/iam/callback",
+    "/api/auth/iam/logout/notify",
     "/api/auth/ldap/status",
     "/api/auth/invite/validate",
     "/api/auth/invite/redeem",

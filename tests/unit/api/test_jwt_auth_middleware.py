@@ -41,6 +41,8 @@ def test_exempt_paths() -> None:
     assert is_jwt_exempt_path("/api/auth/oauth/start")
     assert is_jwt_exempt_path("/api/auth/oauth/callback")
     assert is_jwt_exempt_path("/api/auth/oauth/exchange")
+    assert is_jwt_exempt_path("/api/auth/iam/callback")
+    assert is_jwt_exempt_path("/api/auth/iam/logout/notify")
     assert is_jwt_exempt_path("/api/auth/invite/validate")
     assert is_jwt_exempt_path("/api/auth/invite/redeem")
     assert is_jwt_exempt_path("/api/docs")
@@ -84,6 +86,14 @@ async def test_middleware_allows_login_without_token(client) -> None:
     await bootstrap_admin(c, home)
     r = await c.post("/api/auth/login", json={"username": "admin", "password": "TestPass12"})
     assert r.status_code == 200
+
+
+async def test_middleware_allows_iam_callback_without_token(client) -> None:
+    c, _srv, home = client
+    await bootstrap_admin(c, home)
+    r = await c.get("/api/auth/iam/callback", params={"code": "abc"})
+    assert r.status_code != 401
+    assert "MISSING_CREDENTIALS" not in r.text
 
 
 async def test_middleware_allows_api_docs_without_token(tmp_path: Path) -> None:

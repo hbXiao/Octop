@@ -379,12 +379,16 @@ export default function LoginPage() {
     setSsoLoadingKind(kind);
     setRememberLoginPreference(remember);
     let popup: Window | null = null;
-    if (kind !== "oidc") {
+    // OIDC and IAM are plain authorization-code redirects: keep the login in
+    // this window. The others are App OAuth, which also serve identity binding
+    // from the settings page and therefore run in a popup.
+    const sameWindow = kind === "oidc" || kind === "iam";
+    if (!sameWindow) {
       popup = openSsoPopup();
     }
     try {
       const { authorization_url } = await authApi.startOauth(kind, "/chat");
-      if (kind === "oidc") {
+      if (sameWindow) {
         window.location.href = authorization_url;
         return;
       }

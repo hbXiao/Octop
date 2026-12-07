@@ -7536,7 +7536,7 @@
     "iamSm4KeyHint": "16 bytes, decrypts the logout notification",
     "iamClientId": "client_id",
     "iamClientSecret": "client_secret",
-    "iamLogoutAddress": "Logout URL",
+    "iamLogoutAddress": "Callback URL",
     "iamLogoutHint": "The IdP calls this URL after sign-out:",
     "iamCallbackNote": "The sign-in callback {{url}} still has to be registered at the IdP."
   },

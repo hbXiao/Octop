@@ -282,6 +282,16 @@ function OauthProviderCardLive({
 
   const previewName = displayName.trim() || t(provider.defaultNameKey);
 
+  // IAM registers the site origin rather than the full callback path.
+  const callbackOrigin = (() => {
+    if (!redirectUri) return "";
+    try {
+      return new URL(redirectUri).origin;
+    } catch {
+      return redirectUri;
+    }
+  })();
+
   const logoutUri = provider.hasIamSettings
     ? redirectUri.replace(
         "/api/auth/iam/callback",
@@ -456,7 +466,7 @@ function OauthProviderCardLive({
           }
           redirectDocs={
             provider.hasIamSettings
-              ? t("adminSso.iamCallbackNote", { url: redirectUri })
+              ? t("adminSso.iamCallbackNote", { url: callbackOrigin })
               : t(provider.redirectDocsKey ?? "adminSso.oauthRedirectDocs")
           }
           callbackDomain={callbackDomain || undefined}
