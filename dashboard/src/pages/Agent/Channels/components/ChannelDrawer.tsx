@@ -133,6 +133,7 @@ type QrPhase =
       phase: "feishu_done";
       appId: string;
       appSecret: string;
+      openId?: string;
       botName?: string;
       manageUrl?: string;
     }
@@ -170,12 +171,15 @@ export function FormItemForField({
   disabled = false,
   editing = false,
   secretKept = false,
+  helpInTooltip = false,
 }: {
   field: ChannelField;
   editing?: boolean;
   disabled?: boolean;
   /** Stored secret stays on the server; an empty field means keep it. */
   secretKept?: boolean;
+  /** Slack and WhatsApp show field help on the label question mark. */
+  helpInTooltip?: boolean;
 }) {
   const { t } = useTranslation();
   const label = field.label.startsWith("channels.")
@@ -183,20 +187,25 @@ export function FormItemForField({
     : field.label;
   const isBuiltinHelp = Boolean(field.helpKey?.startsWith("channels."));
   const help = field.helpKey ? t(field.helpKey) : undefined;
-  const extra = isBuiltinHelp ? help : undefined;
-  const fieldLabel =
-    help && !isBuiltinHelp ? (
-      <span>
-        {label}{" "}
-        <Tooltip title={help}>
-          <span role="img" aria-label={`${label}: ?`} tabIndex={0}>
-            <CircleHelp size={14} style={{ verticalAlign: "middle" }} />
-          </span>
-        </Tooltip>
-      </span>
-    ) : (
-      label
-    );
+  const helpInQuestion = Boolean(help) && (helpInTooltip || !isBuiltinHelp);
+  const extra = help && !helpInQuestion ? help : undefined;
+  const fieldLabel = helpInQuestion ? (
+    <span>
+      {label}{" "}
+      <Tooltip title={help}>
+        <span
+          role="img"
+          aria-label={`${label}: ?`}
+          tabIndex={0}
+          className={styles.fieldHelp}
+        >
+          <CircleHelp size={14} />
+        </span>
+      </Tooltip>
+    </span>
+  ) : (
+    label
+  );
   const initialValue = editing ? field.legacyDefaultValue : field.defaultValue;
   if (field.type === "select") {
     const optionPrefix = field.optionLabelPrefix ?? "channels.telegram_option_";
@@ -926,7 +935,10 @@ export function ChannelDrawer({
   };
 
   // ── Feishu Flow ─────────────────────────────────────────────────────────
-  const startFeishuCreator = async (platform: "feishu" | "lark" = "feishu") => {
+  const startFeishuCreator = async (
+    platform: "feishu" | "lark" = "feishu",
+    replace = false,
+  ) => {
     stopPolling();
     const session = qrSessionRef.current;
     setQrState({
@@ -934,7 +946,7 @@ export function ChannelDrawer({
       message: t("channels.feishuCreating"),
     });
     try {
-      await channelApi.feishuBotCreatorStart(agentId, { platform });
+      await channelApi.feishuBotCreatorStart(agentId, { platform, replace });
       if (session !== qrSessionRef.current) return;
     } catch (e: unknown) {
       if (session !== qrSessionRef.current) return;
@@ -965,6 +977,7 @@ export function ChannelDrawer({
             phase: "feishu_done",
             appId: poll.app_id,
             appSecret: poll.app_secret,
+            openId: typeof data.open_id === "string" ? data.open_id : undefined,
             botName: data.bot_name as string | undefined,
             manageUrl: data.manage_url as string | undefined,
           });
@@ -1210,6 +1223,7 @@ export function ChannelDrawer({
         config: mergeDisplayConfig({
           app_id: s.appId,
           app_secret: s.appSecret,
+          ...(s.openId ? { open_id: s.openId } : {}),
         }),
       };
     } else if (s.phase === "yuanbao_done") {
@@ -1724,7 +1738,7 @@ export function ChannelDrawer({
               marginTop: 4,
               visibility: s.phase === "feishu_qr" ? "visible" : "hidden",
             }}
-            onClick={() => void startFeishuCreator()}
+            onClick={() => void startFeishuCreator("feishu", true)}
           >
             {t("channels.qrRegenerate")}
           </Button>
@@ -1739,6 +1753,7 @@ export function ChannelDrawer({
           mergeDisplayConfig({
             app_id: s.appId,
             app_secret: s.appSecret,
+            ...(s.openId ? { open_id: s.openId } : {}),
           }),
           true,
         );
@@ -1775,7 +1790,7 @@ export function ChannelDrawer({
             message={s.reason}
             style={{ width: "100%", marginBottom: 12 }}
           />
-          <Button onClick={() => void startFeishuCreator()}>
+          <Button onClick={() => void startFeishuCreator("feishu", true)}>
             {t("channels.qrRegenerate")}
           </Button>
         </div>
@@ -1877,6 +1892,7 @@ export function ChannelDrawer({
     <Drawer
       width={520}
       placement="right"
+      className={styles.channelDrawer}
       title={
         <div className={styles.drawerTitle}>
           {CHANNEL_ICONS[selectedKind] && (
@@ -2066,6 +2082,9 @@ export function ChannelDrawer({
                     key={f.name}
                     field={f}
                     editing={isEdit}
+                    helpInTooltip={
+                      selectedKind === "slack" || selectedKind === "whatsapp"
+                    }
                     secretKept={secretsSet.includes(f.name)}
                     disabled={
                       (selectedKind === "discord" &&
