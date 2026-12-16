@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import hashlib
+import importlib
 import json
 import logging
 import os
@@ -30,6 +31,11 @@ from octop_harness.plugins import (
     unload_plugin,
 )
 
+from octop.infra.agents.plugins.apps import (
+    PluginAppDef,
+    parse_plugin_apps,
+    plugin_app_to_dict,
+)
 from octop.infra.agents.plugins.installation import (
     MAX_ARCHIVE_BYTES,
     MAX_EXTRACTED_BYTES,
@@ -106,10 +112,40 @@ def normalize_plugin_download_url(url: str) -> str:
     return f"https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}"
 
 
-def _load_plugin_dir(plugin_dir: Path, *, install_deps: bool) -> LoadedPlugin:
+def _purge_plugin_modules(plugin_id: str) -> None:
+    """Evict cached plugin entry and submodule imports before reload or unload."""
+    safe_id = plugin_id.replace("-", "_")
+    module_name = f"harness_plugin_{safe_id}"
+    sys.modules.pop(module_name, None)
+    prefix = module_name + "."
+    for key in list(sys.modules):
+        if key.startswith(prefix):
+            sys.modules.pop(key, None)
+    importlib.invalidate_caches()
+
+
+def _load_plugin_dir(
+    plugin_dir: Path,
+    *,
+    install_deps: bool,
+    plugin_id: str | None = None,
+) -> LoadedPlugin:
     """Load one plugin, accepting the pre-rename ``harness_agent`` import."""
     ensure_legacy_harness_agent_alias()
-    return load_plugin_dir(plugin_dir, install_deps=install_deps)
+    target_id = plugin_id
+    if target_id is None:
+        try:
+            target_id = PluginManifest.load(plugin_dir / "plugin.yaml").id
+        except Exception:
+            target_id = None
+    if target_id:
+        _purge_plugin_modules(target_id)
+    try:
+        return load_plugin_dir(plugin_dir, install_deps=install_deps)
+    except Exception:
+        if target_id:
+            _purge_plugin_modules(target_id)
+        raise
 
 
 def _read_global_plugins(config_path: Path) -> dict[str, bool]:
@@ -235,6 +271,44 @@ def parse_plugin_ui_meta(plugin_dir: Path) -> dict[str, str] | None:
     return {"entry": entry, "manifest": manifest}
 
 
+def plugin_skill_names(root: Path) -> list[str]:
+    """Directory names that contain a ``SKILL.md``."""
+    if not root.is_dir():
+        return []
+    names = [
+        path.name for path in root.iterdir() if path.is_dir() and (path / "SKILL.md").is_file()
+    ]
+    names.sort()
+    return names
+
+
+def plugin_ui_window_count(plugin_dir: Path, ui_meta: dict[str, str] | None) -> int:
+    """Chat UI surfaces declared by a plugin.
+
+    A ``renderers`` list in the UI manifest wins. Otherwise a present ``ui``
+    entry counts as one window.
+    """
+    if not ui_meta:
+        return 0
+    manifest_path = plugin_dir / ui_meta["manifest"]
+    if manifest_path.is_file():
+        try:
+            parsed = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            parsed = None
+        if isinstance(parsed, dict):
+            renderers = parsed.get("renderers")
+            if isinstance(renderers, list):
+                count = sum(
+                    1
+                    for item in renderers
+                    if isinstance(item, dict) and str(item.get("id") or "").strip()
+                )
+                if count:
+                    return count
+    return 1
+
+
 _ICON_FILE_SUFFIXES = {".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
 # Stable catalog slugs for Dashboard grouping. Unknown values still pass through.
@@ -267,6 +341,21 @@ def parse_plugin_group(plugin_dir: Path) -> str | None:
     if not all(ch.isalnum() or ch == "-" for ch in group):
         return None
     return group
+
+
+def parse_plugin_author(plugin_dir: Path) -> str:
+    """Optional ``author`` from ``plugin.yaml`` (empty means Octop official)."""
+    try:
+        data = _read_plugin_yaml(plugin_dir)
+    except Exception:
+        return ""
+    raw = data.get("author")
+    if not isinstance(raw, str):
+        return ""
+    author = raw.strip()
+    if not author or len(author) > 128:
+        return ""
+    return author
 
 
 def parse_plugin_icon(
@@ -376,6 +465,7 @@ class PluginManager:
         # a global disable unloads the plugin from the process registry.
         self._tool_catalog: dict[str, list[dict[str, Any]]] = {}
         self._skill_catalog: dict[str, set[str]] = {}
+        self._hook_catalog: dict[str, int] = {}
         self._install_locks: dict[str, threading.Lock] = {}
         self._install_guard = threading.Lock()
         self._install_context = threading.local()
@@ -559,6 +649,10 @@ class PluginManager:
         )
         self._bump_plugin_revision()
 
+    def persist_plugin_tree(self, plugin_id: str) -> None:
+        """Persist an installed plugin directory into the cluster control plane if enabled."""
+        self._persist_plugin_tree(plugin_id)
+
     def seed_bundled(self) -> list[str]:
         """Upgrade already-installed bundled plugins when catalog versions are newer."""
         from octop.infra.agents.plugins.bundled import default_bundled_plugins_root
@@ -613,6 +707,7 @@ class PluginManager:
         )
         icon = item.get("icon")
         group = item.get("group")
+        author = item.get("author")
         raw_requires = item.get("requires")
         requires = raw_requires if isinstance(raw_requires, list) else []
         return {
@@ -621,6 +716,7 @@ class PluginManager:
             "name": pick_localized(item.get("name"), language) or plugin_id,
             "kind": str(item.get("kind") or "tool"),
             "description": pick_localized(item.get("description"), language),
+            "author": author.strip() if isinstance(author, str) and author.strip() else "",
             "icon": icon.strip() if isinstance(icon, str) and icon.strip() else None,
             "group": group.strip() if isinstance(group, str) and group.strip() else None,
             "requires": [
@@ -741,7 +837,13 @@ class PluginManager:
                     PluginRegistry().register(old)
                     loaded.append(old)
                 else:
-                    loaded.append(_load_plugin_dir(plugin_dir, install_deps=install_deps))
+                    loaded.append(
+                        _load_plugin_dir(
+                            plugin_dir,
+                            install_deps=install_deps,
+                            plugin_id=manifest.id,
+                        )
+                    )
                 if str(manifest.kind) == "channel":
                     _CHANNEL_FINGERPRINTS[manifest.id] = fingerprint
             except Exception as exc:
@@ -751,9 +853,14 @@ class PluginManager:
                     exc,
                     exc_info=True,
                 )
+        loaded_ids = {plugin.manifest.id for plugin in loaded}
         for plugin_id, is_on in enabled.items():
             if not is_on:
                 unload_plugin(plugin_id)
+                _purge_plugin_modules(plugin_id)
+        for stale_id in previous:
+            if stale_id not in loaded_ids:
+                _purge_plugin_modules(stale_id)
         return [p for p in loaded if enabled.get(p.manifest.id, True) is not False]
 
     def load_missing(self, *, install_deps: bool = False) -> list[LoadedPlugin]:
@@ -817,6 +924,7 @@ class PluginManager:
                 continue
             loaded = PluginRegistry().get(manifest.id)
             ui_meta = parse_plugin_ui_meta(plugin_dir)
+            apps_meta = [plugin_app_to_dict(a) for a in parse_plugin_apps(plugin_dir, manifest.id)]
             if loaded is not None:
                 tools_meta = [
                     {
@@ -827,14 +935,24 @@ class PluginManager:
                     for t in loaded.tools
                 ]
                 self._tool_catalog[manifest.id] = tools_meta
-                if loaded.skills_dir is not None:
-                    self._skill_catalog[manifest.id] = {
-                        path.name
-                        for path in loaded.skills_dir.iterdir()
-                        if path.is_dir() and (path / "SKILL.md").is_file()
-                    }
             else:
                 tools_meta = list(self._tool_catalog.get(manifest.id) or [])
+            if loaded is not None:
+                if loaded.skills_dir is not None:
+                    skill_names = plugin_skill_names(loaded.skills_dir)
+                    self._skill_catalog[manifest.id] = set(skill_names)
+                else:
+                    skill_names = []
+                    self._skill_catalog.pop(manifest.id, None)
+            elif manifest.id in self._skill_catalog:
+                skill_names = sorted(self._skill_catalog[manifest.id])
+            else:
+                skill_names = plugin_skill_names(plugin_dir / "skills")
+            if loaded is not None:
+                hook_count = len(loaded.middleware)
+                self._hook_catalog[manifest.id] = hook_count
+            else:
+                hook_count = self._hook_catalog.get(manifest.id, 0)
             out.append(
                 {
                     "id": manifest.id,
@@ -842,6 +960,7 @@ class PluginManager:
                     "name": manifest.name,
                     "kind": manifest.kind,
                     "description": manifest.description,
+                    "author": parse_plugin_author(plugin_dir),
                     "icon": parse_plugin_icon(plugin_dir),
                     "group": parse_plugin_group(plugin_dir),
                     "requires": parse_plugin_requires(plugin_dir),
@@ -850,10 +969,37 @@ class PluginManager:
                     "registration_error": self._channel_registration_error(manifest.id),
                     "enabled": enabled_map.get(manifest.id, True),
                     "ui": ui_meta,
+                    "apps": apps_meta,
                     "tools": tools_meta,
+                    "skills": skill_names,
+                    "hooks": hook_count,
+                    "ui_windows": plugin_ui_window_count(plugin_dir, ui_meta),
                 },
             )
         return out
+
+    def list_enabled_apps(self) -> list[PluginAppDef]:
+        """Return all valid frontend apps declared by globally enabled plugins."""
+        self._ensure_plugin_cache()
+        enabled_map = self.global_enabled_map()
+        out: list[PluginAppDef] = []
+        for plugin_dir in discover_plugin_dirs(self._plugins_dir):
+            try:
+                manifest = PluginManifest.load(plugin_dir / "plugin.yaml")
+            except Exception:
+                continue
+            if enabled_map.get(manifest.id, True) is False:
+                continue
+            out.extend(parse_plugin_apps(plugin_dir, manifest.id))
+        out.sort(key=lambda a: (a.order, a.plugin_id, a.app_id))
+        return out
+
+    def get_enabled_app(self, plugin_id: str, app_id: str) -> PluginAppDef | None:
+        """Return one enabled plugin app by ``(plugin_id, app_id)``, or ``None``."""
+        for app in self.list_enabled_apps():
+            if app.plugin_id == plugin_id and app.app_id == app_id:
+                return app
+        return None
 
     def set_enabled(self, plugin_id: str, enabled: bool) -> dict[str, Any]:
         """Toggle global plugin enablement in ``config.json`` and load/unload registry."""
@@ -896,6 +1042,7 @@ class PluginManager:
                         for path in loaded.skills_dir.iterdir()
                         if path.is_dir() and (path / "SKILL.md").is_file()
                     }
+                self._hook_catalog[plugin_id] = len(loaded.middleware)
             unload_plugin(plugin_id)
 
         for item in self.list_installed():
@@ -1193,6 +1340,7 @@ class PluginManager:
         unload_plugin(plugin_id)
         self._tool_catalog.pop(plugin_id, None)
         self._skill_catalog.pop(plugin_id, None)
+        self._hook_catalog.pop(plugin_id, None)
         dest = self._plugins_dir / plugin_id
         if dest.is_dir():
             shutil.rmtree(dest)

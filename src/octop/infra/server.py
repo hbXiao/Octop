@@ -331,6 +331,8 @@ class OctopServer:
         self.instance_id = uuid.uuid4().hex
         self._serve_background = True
         self._started_extensions: tuple[str, ...] = ()
+        self.cluster_active_theme: str | None = None
+        self._theme_sync_task: asyncio.Task[None] | None = None
         self._sso_service: SsoService | None = None
         self._ldap_service: LdapAuthService | None = None
         self._ldap_bind_throttle: LdapBindThrottle | None = None
@@ -480,9 +482,11 @@ class OctopServer:
         try:
             run_migrations(db)
             self.services = build_shared_services(db=db, paths=self.paths, config=config)
+            from octop.infra.agents.settings.search import sync_search_settings_env  # noqa: PLC0415
             from octop.infra.auth.captcha import boot_from_services  # noqa: PLC0415
 
             boot_from_services(self.services.settings_repo, self.services.secret_repo)
+            sync_search_settings_env(self.services.settings_repo)
             self._ensure_jwt_secret()
             await self._boot_runtime(config)
         except Exception:
@@ -604,6 +608,7 @@ class OctopServer:
             install_auto_backup_job(cron_mgr, server=self)
 
         registry.set_cron_manager(cron_mgr)
+        registry.set_on_agent_started(gateway.retry_install_welcomes)
         registry.set_team_processor(gateway.processor.teams)
         hitl_session_store = gateway.processor.hitl_coordinator.session_policies
         hitl_session_store.replace_repo(self.services.repos.thread_repo)
@@ -614,6 +619,7 @@ class OctopServer:
             care_push_repo=self.services.repos.care_push_repo,
             agent_manager=registry,
             thread_message_repo=self.services.repos.thread_message_repo,
+            usage_repo=self.services.repos.usage_repo,
             timezone=config.default_timezone,
         )
         proactive_scheduler = ProactiveCareScheduler(
@@ -719,6 +725,54 @@ class OctopServer:
         from octop.infra.extensions import run_startup_hooks  # noqa: PLC0415
 
         self._started_extensions = await run_startup_hooks(self)
+        from octop.infra.examples_seed import seed_examples_once  # noqa: PLC0415
+
+        with suppress(Exception):
+            seed_examples_once(self)
+        self._start_theme_sync_loop()
+
+    def _start_theme_sync_loop(self) -> None:
+        from octop.infra.theme_sync import (  # noqa: PLC0415
+            SYNC_INTERVAL_SECONDS,
+            is_cluster_theme_sync_enabled,
+            sync_themes_from_db,
+        )
+
+        if not is_cluster_theme_sync_enabled(self) or self.services is None:
+            return
+        services = self.services
+        with suppress(Exception):
+            synced = sync_themes_from_db(
+                services.repos.control_file_repo,
+                services.settings_repo,
+                self.paths.themes_dir,
+                self.paths.config,
+            )
+            if synced is not None:
+                self.cluster_active_theme = synced
+        if not self._serve_background:
+            return
+
+        async def _loop() -> None:
+            while True:
+                await asyncio.sleep(SYNC_INTERVAL_SECONDS)
+                if self.services is None:
+                    return
+                with suppress(Exception):
+                    synced = await asyncio.to_thread(
+                        sync_themes_from_db,
+                        self.services.repos.control_file_repo,
+                        self.services.settings_repo,
+                        self.paths.themes_dir,
+                        self.paths.config,
+                    )
+                    if synced is not None:
+                        self.cluster_active_theme = synced
+
+        prev = getattr(self, "_theme_sync_task", None)
+        if prev is not None and not prev.done():
+            prev.cancel()
+        self._theme_sync_task = asyncio.create_task(_loop(), name="cluster-theme-sync")
 
     async def refresh_plugin_channels(self) -> None:
         """Reconcile only changed kinds and report registration failures to callers."""
@@ -767,17 +821,20 @@ class OctopServer:
         wizard_home = self.paths.root
         if config.require_setup_password:
             try:
-                new_pw = _wizard_pw.boot_self_heal(
-                    wizard_home,
-                    user_count=user_count,
-                    legacy_home=Path.home(),
+                has_wizard_secret = (
+                    _wizard_pw.boot_self_heal(
+                        wizard_home,
+                        user_count=user_count,
+                        legacy_home=Path.home(),
+                    )
+                    is not None
                 )
             except OSError as err:
                 logger.warning("wizard self-heal failed: %s", err)
-                new_pw = None
+                has_wizard_secret = False
         else:
-            new_pw = None
-        if new_pw is not None:
+            has_wizard_secret = False
+        if has_wizard_secret:
             file_path = _wizard_pw.resolve_password_path(wizard_home, legacy_home=Path.home())
             try:
                 rel = file_path.relative_to(Path.home())
@@ -791,7 +848,7 @@ class OctopServer:
                 "\n\033[33m"
                 "╔══════════════════════════════════════════════════════════╗\n"
                 "║  Octop first-run wizard password (one-time use):          ║\n"
-                f"║  {new_pw:<54}  ║\n"
+                "║  Saved to the local password file (not printed to logs). ║\n"
                 "║  Open the dashboard and paste it into the setup wizard.  ║\n"
                 f"║  {file_label:<54}  ║\n"
                 "╚══════════════════════════════════════════════════════════╝"
@@ -815,6 +872,10 @@ class OctopServer:
     async def _teardown_runtime(self) -> None:
         """Stop extensions and the runtime, close the DB, and clear both handles."""
         try:
+            theme_task = getattr(self, "_theme_sync_task", None)
+            if theme_task is not None and not theme_task.done():
+                theme_task.cancel()
+            self._theme_sync_task = None
             started, self._started_extensions = self._started_extensions, ()
             if started:
                 from octop.infra.extensions import run_shutdown_hooks  # noqa: PLC0415

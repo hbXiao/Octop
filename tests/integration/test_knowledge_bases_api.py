@@ -105,7 +105,7 @@ async def test_move_document_into_another_knowledge_base(
     for module in (router, service, jobs):
         monkeypatch.setattr(module, "assert_knowledge_usable", lambda *_args: None)
     monkeypatch.setattr(
-        jobs, "embed_knowledge_texts", lambda _services, texts: [[1.0, 0.0] for _ in texts]
+        jobs, "embed_knowledge_texts", lambda _services, texts, **_kw: [[1.0, 0.0] for _ in texts]
     )
     client, _server, admin_auth = env
     source = (

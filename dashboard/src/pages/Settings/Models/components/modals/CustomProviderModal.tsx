@@ -11,6 +11,7 @@ import { request } from "../../../../../api/request";
 import type { ProviderModel, ProviderRow } from "../../useProviders";
 import { isEmbeddingModel, isRerankModel } from "../../useProviders";
 import { fetchProviderModels, testProviderDraft } from "../../providerApi";
+import { inferInputModalities } from "../../wizardModelMeta";
 import { SetupDrawerSteps } from "../SetupDrawerSteps";
 import { ModelListEditor } from "./ModelListEditor";
 import { StreamUsageAdvanced } from "../StreamUsageAdvanced";
@@ -53,6 +54,7 @@ export function CustomProviderModal({
   const [fetchingModels, setFetchingModels] = useState(false);
   const [form] = Form.useForm<{
     name: string;
+    display_name?: string;
     kind: string;
     base_url?: string;
     api_key?: string;
@@ -155,7 +157,10 @@ export function CustomProviderModal({
           id: m.id,
           name: m.name || m.id,
           enabled: false,
-          input: ["text"],
+          input:
+            embeddingLane || isEmbeddingModel(m)
+              ? ["text"]
+              : inferInputModalities(m.id, m.input),
           thinking: null,
           ...(embeddingLane
             ? { embedding: true as const, task: "embedding" as const }
@@ -218,6 +223,8 @@ export function CustomProviderModal({
         method: "POST",
         body: JSON.stringify({
           name: (values.name as string).trim(),
+          display_name:
+            (values.display_name as string | undefined)?.trim() || null,
           kind: values.kind as string,
           base_url: (values.base_url as string | undefined)?.trim() || null,
           api_key: (values.api_key as string | undefined)?.trim() || null,
@@ -230,13 +237,16 @@ export function CustomProviderModal({
             : {}),
         }),
       });
+      const shownName =
+        (values.display_name as string | undefined)?.trim() ||
+        (values.name as string).trim();
       message.success(
         embeddingLane
           ? t("models.embeddingProviderCreated", {
-              name: (values.name as string).trim(),
+              name: shownName,
             })
           : t("models.providerCreatedSimple", {
-              name: (values.name as string).trim(),
+              name: shownName,
             }),
       );
       await onSaved();
@@ -296,6 +306,20 @@ export function CustomProviderModal({
                 ? t("models.embeddingNamePlaceholder")
                 : t("models.namePlaceholder")
             }
+          />
+        </Form.Item>
+
+        <Form.Item
+          name="display_name"
+          label={t("models.displayNameLabel")}
+          extra={t("models.displayNameHint", {
+            name: name?.trim() || t("models.namePlaceholder"),
+          })}
+        >
+          <Input
+            placeholder={name?.trim() || t("models.namePlaceholder")}
+            maxLength={100}
+            allowClear
           />
         </Form.Item>
 
