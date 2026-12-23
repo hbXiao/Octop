@@ -20,6 +20,7 @@ import {
   CHANNEL_DISPLAY_CONFIG_KEYS,
   CHANNEL_FIELDS,
   DEFAULT_QQ_GROUP_CONTEXT_CONFIG,
+  NEW_QQ_GROUP_CONTEXT_CONFIG,
   normalizeChannelFieldValue,
   normalizeQqGroupContextConfig,
   partitionChannelKeys,
@@ -193,13 +194,9 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
             .filter((field) => field.defaultValue !== undefined)
             .map((field) => [field.name, field.defaultValue]),
         ),
-        ...(kind === "discord" ? { allow_all_channels: true } : {}),
         ...(kind === "qq"
           ? {
-              group_context: {
-                ...DEFAULT_QQ_GROUP_CONTEXT_CONFIG,
-                owner_tools_only: true,
-              },
+              group_context: { ...NEW_QQ_GROUP_CONTEXT_CONFIG },
             }
           : {}),
       };
@@ -251,6 +248,9 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
           if (v === undefined || v === null) continue;
           if (kept.has(k) || passwordNames.has(k) || k === "client_secret")
             continue;
+          // ``enabled`` belongs to the channel row, not config_json; ignore any
+          // legacy value leaked into stored config so it cannot overwrite row.enabled.
+          if (k === "enabled") continue;
           if (row.kind === "qq" && k === "show_progress") continue;
           if (
             CHANNEL_DISPLAY_CONFIG_KEYS.includes(
