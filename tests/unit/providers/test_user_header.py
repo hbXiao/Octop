@@ -11,7 +11,8 @@ import pytest
 
 from octop.infra.agents.providers import probe as probe_module
 from octop.infra.agents.providers.probe import (
-    _probe_embedding_endpoint,
+    _has_embedding,
+    _probe_http_endpoint,
     fetch_openai_compatible_models,
 )
 from octop.infra.agents.providers.user_header import (
@@ -127,8 +128,14 @@ class TestProbeHttpHeaders:
             import asyncio
 
             result = asyncio.run(
-                _probe_embedding_endpoint(
-                    _row("internal-gateway"), model_id="m-1", user_name="alice"
+                _probe_http_endpoint(
+                    _row("internal-gateway"),
+                    endpoint="embeddings",
+                    body={"model": "m-1", "input": ["ping"]},
+                    validates=_has_embedding,
+                    expected="no embedding",
+                    locale="en",
+                    user_name="alice",
                 )
             )
 
@@ -147,9 +154,13 @@ class TestProbeHttpHeaders:
             import asyncio
 
             asyncio.run(
-                _probe_embedding_endpoint(
+                _probe_http_endpoint(
                     _row("deepseek", base_url="https://api.deepseek.com/v1"),
-                    model_id="m-1",
+                    endpoint="embeddings",
+                    body={"model": "m-1", "input": ["ping"]},
+                    validates=_has_embedding,
+                    expected="no embedding",
+                    locale="en",
                     user_name="alice",
                 )
             )
